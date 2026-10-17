@@ -71,10 +71,29 @@ inline void RumbleDetectImpact(RumbleImpactState& s, const RumbleDetectorInput& 
   s.previousTime  = in.time;
 }
 
+// --- NOS (ticket 09): the engage edge ---
+// The snapshot's nosEngaged is the nitrous start tick being set (docs/research/nos.md). Only a live tick that sees it
+// go from off to on is an engage: NOS already burning on the first tick after a reset (a pause, a skipped tick) is
+// held, not engaged, so it gets the core's sustain without a kick. A state edge, so no RUMBLE_DETECTOR_MAX_GAP rule.
+
+struct RumbleNosState {
+  bool hasPrevious = false;
+  bool wasEngaged  = false;
+};
+
+inline void RumbleDetectNos(RumbleNosState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
+  bool engaged = in.snapshot.nosEngaged;
+  bool live    = in.snapshot.state == kRumbleDriving;
+  if (live && s.hasPrevious && engaged && !s.wasEngaged) out.nosEngage = true;
+  s.hasPrevious = live;
+  s.wasEngaged  = engaged;
+}
+
 // --- all detectors ---
 
 struct RumbleDetectorState {
   RumbleImpactState impact;
+  RumbleNosState    nos;
 };
 
 // forget every previous tick: the game layer calls it when it skips a tick (the reader faulted)
@@ -88,5 +107,6 @@ inline RumbleEvents RumbleDetectEvents(RumbleDetectorState& s, const RumbleDetec
     return events;
   }
   RumbleDetectImpact(s.impact, in, events);
+  RumbleDetectNos(s.nos, in, events);
   return events;
 }

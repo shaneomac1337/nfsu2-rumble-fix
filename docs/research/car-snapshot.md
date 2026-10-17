@@ -25,8 +25,10 @@ Date: 2026-10-17. Ticket: `.scratch/ug2-rumble/issues/04-live-car-snapshot-telem
 | Wheel loads ×4 | `car+0x370..+0x37C` (floats) | `0x406460` sums them and jolts above `_clutchReleasedThreshold` (0.05) | unconfirmed (static); which wheel is which is unknown |
 | Surface flags | `car+0x390`, `car+0x391` (bytes) | `0x406460` starts FF effect 9 when both are 0 and stops it when either is set. Meaning unknown | unconfirmed (static) |
 | Surface ids | `car+0x394`, `car+0x398` (int) | `0x406460` maps ids 8-11 and 15-17 to `SetSurface` levels, and rumbles on id **13** above `_forceFeedbackRumbleSpeed` (23 m/s) | unconfirmed (static); meanings and front/rear vs left/right unknown |
+| NOS start tick | `car+0x460` (int; nitrous block `car+0x40`, `+0x420`) | `StartNitrous 0x59FAF0` stores the clock, `FinishNitrous 0x592500` writes 0; 0 or `0x7FFFFFFF` = not burning. The snapshot's `nosEngaged` (ticket 09, `nos.md`) | unconfirmed (static) |
+| NOS charge left | `car+0x45C` (int, ticks; nitrous `+0x41C`) | `FinishNitrous` banks the unused charge here. Logged as a sanity check | unconfirmed (static) |
 
-Not in the snapshot yet (later tickets): NOS state, per-wheel slip and skid, wheels on the ground. The core snapshot leaves them at zero, and its `surface[]` at -1 until ticket 07 maps the UG2 ids into a surface table.
+Not in the snapshot yet (later tickets): per-wheel slip and skid, wheels on the ground. The core snapshot leaves them at zero, and its `surface[]` at -1 until ticket 07 maps the UG2 ids into a surface table.
 
 ## 2. Game state and frame
 
@@ -42,7 +44,7 @@ Order: menus, then paused, then replay, then countdown, else driving (`RumbleCla
 
 ## 3. Telemetry log
 
-`Telemetry = 1` writes `<asi name>_telemetry.csv` next to the ASI: a header, then one line per sampled tick, flushed at least every 0.5 s and on DLL detach. Columns: `time` (QPC s), `frame`, `device`, `state`, the raw globals `flow, gameFlow, replay, raceStage` (`-` for a null pointer), then `driverType, speed, speed42C, vx, vy, vz, gear` (raw), `pendingShift, rpm, gas, brake, handBrake, load0-3, surface0, surface1, surfaceFlag0, surfaceFlag1`. When a car pointer is bad, the car columns are empty and `NFSU2_Rumble.log` gets one `snapshot skipped` line.
+`Telemetry = 1` writes `<asi name>_telemetry.csv` next to the ASI: a header, then one line per sampled tick, flushed at least every 0.5 s and on DLL detach. Columns: `time` (QPC s), `frame`, `device`, `state`, the raw globals `flow, gameFlow, replay, raceStage` (`-` for a null pointer), then `driverType, speed, speed42C, vx, vy, vz, gear` (raw), `pendingShift, rpm, gas, brake, handBrake, load0-3, surface0, surface1, surfaceFlag0, surfaceFlag1, nosEngaged, nosStart, nosLeft`. When a car pointer is bad, the car columns are empty and `NFSU2_Rumble.log` gets one `snapshot skipped` line.
 
 ## 4. Live results
 
