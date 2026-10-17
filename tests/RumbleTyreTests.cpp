@@ -209,11 +209,19 @@ TEST_CASE("reversing, wheels spinning backwards count as wheelspin, not as a loc
 
 namespace {
 
-std::string Tail(const std::string& line, size_t n) { return line.size() < n ? line : line.substr(line.size() - n); }
+// the tyre columns come just before the five output columns that end every line
+std::string WithoutOutput(std::string line) {
+  for (int i = 0; i < 5; i++) line = line.substr(0, line.find_last_of(','));
+  return line;
+}
+std::string Tail(const std::string& line, size_t n) {
+  std::string tyres = WithoutOutput(line);
+  return tyres.size() < n ? tyres : tyres.substr(tyres.size() - n);
+}
 
 }  // namespace
 
-TEST_CASE("the telemetry log ends with each wheel's contact, slip and skid") {
+TEST_CASE("the telemetry log ends with each wheel's contact, slip and skid, then the output") {
   std::string columns = ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3";
   CHECK(Tail(RumbleTelemetryHeader(), columns.size()) == columns);
 

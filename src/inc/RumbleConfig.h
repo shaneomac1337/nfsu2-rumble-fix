@@ -125,3 +125,9 @@ inline std::string RumbleTelemetryPathFor(const std::string& modulePath) {
   std::string log = RumbleLogPathFor(modulePath);
   return log.substr(0, log.size() - 4) + "_telemetry.csv";
 }
+
+// the same with the game start's time stamp (YYYYMMDD-HHMMSS), one file per start so a restart keeps the last drive
+inline std::string RumbleTelemetryPathFor(const std::string& modulePath, const std::string& stamp) {
+  std::string path = RumbleTelemetryPathFor(modulePath);
+  return path.substr(0, path.size() - 4) + "_" + stamp + ".csv";
+}

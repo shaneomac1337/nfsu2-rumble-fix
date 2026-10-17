@@ -241,7 +241,8 @@ TEST_CASE("the telemetry header names every column, in the order of the lines") 
         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,nosStart,"
         "nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
         ",contacts,hitInput,hitKind,slide"
-        ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3");
+        ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3"
+        ",outHeavy,outLight,outLT,outRT,outPath");
 }
 
 TEST_CASE("a telemetry line shows the tick, the state with its raw globals and the raw car") {
@@ -249,7 +250,8 @@ TEST_CASE("a telemetry line shows the tick, the state with its raw globals and t
         "12.500,4711,0,driving,6,4,0,4,0,0.000,0,1,5.000,4.900,3.000,-4.000,0.000,3,0,"
         "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,0,0,0,1,0.000,0.000,0,0.000,0.000,0,0,none"
         ",0,0.000,-,0.000"
-        ",0,0,0,0,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000");
+        ",0,0,0,0,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000"
+        ",0,0,0,0,xinput");
 }
 
 TEST_CASE("the drag shift-timing state follows the globals, blank when the car wasn't read") {
@@ -334,4 +336,17 @@ TEST_CASE("a skipped snapshot still logs the focus and the (empty) events") {
 
 TEST_CASE("every line has as many columns as the header") {
   CHECK(Columns(RumbleTelemetryLine(RacingSample())) == Columns(RumbleTelemetryHeader()));
+}
+
+TEST_CASE("a telemetry line ends with the levels the pad was left at, in percent, and the output path") {
+  RumbleUG2Sample s  = RacingSample();
+  s.sent             = {65535 * 30 / 100, 65535 * 7 / 100, 0, 65535 * 12 / 100};
+  s.sentTriggers     = true;
+  std::string line   = RumbleTelemetryLine(s);
+  std::string tail   = ",30,7,0,12,triggers";
+  CHECK(line.substr(line.size() - tail.size()) == tail);
+  s.carRead = false;
+  line      = RumbleTelemetryLine(s);
+  CHECK(line.substr(line.size() - tail.size()) == tail);
+  CHECK(Columns(line) == Columns(RumbleTelemetryHeader()));
 }

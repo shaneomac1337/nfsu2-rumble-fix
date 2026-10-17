@@ -69,6 +69,11 @@ TEST_CASE("the telemetry log sits next to the ASI log, named after the ASI") {
   CHECK(RumbleTelemetryPathFor("D:\\v1.2\\scripts\\NFSU2_Rumble") == "D:\\v1.2\\scripts\\NFSU2_Rumble_telemetry.csv");
 }
 
+TEST_CASE("each game start gets its own telemetry file, stamped with the start time, so a restart keeps the last drive") {
+  CHECK(RumbleTelemetryPathFor("D:\\NFSU2\\scripts\\NFSU2_Rumble.asi", "20261017-205012") ==
+        "D:\\NFSU2\\scripts\\NFSU2_Rumble_telemetry_20261017-205012.csv");
+}
+
 TEST_CASE("Pad picks pad 0-3 or -1 for the last active pad, and defaults to pad 0") {
   CHECK(RumbleReadPad(mINI::INIStructure()) == 0);
   const char* values[] = {"0", "1", "2", "3", "-1"};

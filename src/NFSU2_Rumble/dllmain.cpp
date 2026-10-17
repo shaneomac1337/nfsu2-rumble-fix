@@ -183,15 +183,18 @@ void StopAfterFault(double now) {  // under gLock
   }
 }
 
-bool TickPlayer(const RumbleUG2Sample& sample, int pad, RumbleEvents& events) {
+// fills the sample's events and what the pad was left at
+bool TickPlayer(RumbleUG2Sample& sample, int pad) {
   bool ok = true;
   EnterCriticalSection(&gLock);
   __try {
-    events = gPlayer.Tick(sample, sample.focused, gSettings, pad);
+    sample.events = gPlayer.Tick(sample, sample.focused, gSettings, pad);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     ok = false;
   }
   if (!ok) StopAfterFault(sample.time);
+  sample.sent         = gPlayer.Sent();
+  sample.sentTriggers = gPlayer.SentToTriggers();
   LeaveCriticalSection(&gLock);
   return ok;
 }
@@ -262,7 +265,7 @@ void OnTick(void* steering, float input, int device) {
 
   if (sample.carRead) sample.state = RumbleClassifyDriver(sample.state, sample.car);  // as RumblePlayer plays it
 
-  if (!TickPlayer(sample, TickPad(), sample.events)) LogPlayerFaultOnce();
+  if (!TickPlayer(sample, TickPad())) LogPlayerFaultOnce();
 
   if (gTelemetryOn) gTelemetry.Write(sample);
 }
@@ -341,7 +344,12 @@ void Init(HMODULE module) {
   }
 
   if (gHooked && gSettings.telemetry) {
-    std::string path = RumbleTelemetryPathFor(asiPath);
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    char stamp[16];
+    snprintf(stamp, sizeof(stamp), "%04u%02u%02u-%02u%02u%02u", now.wYear, now.wMonth, now.wDay, now.wHour,
+             now.wMinute, now.wSecond);
+    std::string path = RumbleTelemetryPathFor(asiPath, stamp);
     gTelemetryOn     = gTelemetry.Open(path);
     Log((gTelemetryOn ? "telemetry: " : "telemetry: can't open ") + path);
   }

@@ -164,6 +164,8 @@ struct RumbleUG2Sample {
   bool             focused;  // the game window was the foreground window
   RumbleEvents     events;   // what the detectors made of this tick
   RumbleCollisionFrame collisions;  // the contacts on the player's car since the last tick (ticket 13)
+  RumbleLevels     sent;          // what the pad was left at after the tick (RumbleDevice::Sent), 0-65535
+  bool             sentTriggers;  // and whether that went through the trigger backend (else XInput)
 };
 
 inline const char* RumbleShiftCueName(RumbleShiftCue cue) {
@@ -198,7 +200,8 @@ inline std::string RumbleTelemetryHeader() {
          "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,"
          "nosStart,nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
          ",contacts,hitInput,hitKind,slide"
-         ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3";
+         ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3"
+         ",outHeavy,outLight,outLT,outRT,outPath";
 }
 
 // the drag shift-timing state (ticket 12), between the globals and the car columns: blank when the reader faulted
@@ -245,6 +248,15 @@ inline std::string RumbleTelemetryCollisions(const RumbleUG2Sample& s) {
   return buf;
 }
 
+// the levels the pad was left at, in percent, and the path: the last columns, also when the reader faulted
+inline std::string RumbleTelemetryOutput(const RumbleUG2Sample& s) {
+  char buf[64];
+  auto pct = [](int v) { return (v * 100 + 32767) / 65535; };
+  snprintf(buf, sizeof(buf), ",%d,%d,%d,%d,%s", pct(s.sent.left), pct(s.sent.right), pct(s.sent.leftTrigger),
+           pct(s.sent.rightTrigger), s.sentTriggers ? "triggers" : "xinput");
+  return buf;
+}
+
 inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   char buf[512];
   auto global = [](bool has, int value) { return has ? std::to_string(value) : std::string("-"); };
@@ -260,7 +272,7 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   // the 23 car columns: blank when the reader faulted
   if (!s.carRead)
     return line + std::string(22, ',') + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) +
-           RumbleTelemetryTyres(s);
+           RumbleTelemetryTyres(s) + RumbleTelemetryOutput(s);
 
   const RumbleUG2Car& c     = s.car;
   RumbleCarSnapshot   snap  = RumbleMakeCarSnapshot(s.state, c);
@@ -270,5 +282,5 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
            c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.surface[0], c.surface[1],
            c.surfaceFlag[0], c.surfaceFlag[1]);
   return line + buf + RumbleTelemetryNos(c) + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) +
-         RumbleTelemetryTyres(s);
+         RumbleTelemetryTyres(s) + RumbleTelemetryOutput(s);
 }

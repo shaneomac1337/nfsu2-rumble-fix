@@ -777,6 +777,14 @@ class RumbleDevice {
     Send(zero, mPad, settings, now);
   }
 
+  // what the pad has now: the last values sent (0 for one not sent yet), and whether they went to the triggers path
+  RumbleLevels Sent() const {
+    auto at = [](int v) { return v > 0 ? v : 0; };
+    RumbleLevels sent = {at(mLastLeft), at(mLastRight), at(mLastTriggerLeft), at(mLastTriggerRight)};
+    return sent;
+  }
+  bool SentToTriggers() const { return mOnTriggers; }
+
  private:
   bool Playing() const { return mLastLeft > 0 || mLastRight > 0 || mLastTriggerLeft > 0 || mLastTriggerRight > 0; }
 

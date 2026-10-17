@@ -65,7 +65,7 @@ Rumble plays in races and free roam. During the pre-race countdown only the engi
 ## Logs
 
 - `scripts\NFSU2_Rumble.log` is rewritten on each start. It records the settings the mod read, whether it hooked the game (and why not, if it didn't), the collision hook, and which path trigger rumble takes.
-- `scripts\NFSU2_Rumble_telemetry.csv` is written only with `Telemetry = 1`. It gets one row per frame while driving: the game state, speed, velocity, gear, RPM, pedals, wheel loads, surfaces, NOS, per-wheel slip and skid, collision contacts, and the events the mod detected on that frame (impact, landing, bump, scrape, gear shift, NOS engage, shift cue). It is meant for tuning and grows quickly, so leave it off for normal play.
+- `scripts\NFSU2_Rumble_telemetry_<date-time>.csv` is written only with `Telemetry = 1`, a new file each time the game starts. It gets one row per frame while driving: the game state, speed, velocity, gear, RPM, pedals, wheel loads, surfaces, NOS, per-wheel slip and skid, collision contacts, and the events the mod detected on that frame (impact, landing, bump, scrape, gear shift, NOS engage, shift cue), then the levels the pad was left at (heavy and light motor, left and right trigger, in percent) and whether they went through the trigger path or plain XInput. It is meant for tuning and grows quickly, so leave it off for normal play.
 
 ## Limitations
 

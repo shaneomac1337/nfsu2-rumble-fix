@@ -48,7 +48,7 @@ Order: menus, then paused, then replay, then intro, then countdown, else driving
 
 ## 3. Telemetry log
 
-`Telemetry = 1` writes `<asi name>_telemetry.csv` next to the ASI: a header, then one line per sampled tick, flushed at least every 0.5 s and on DLL detach. Columns: `time` (QPC s), `frame`, `device`, `state`, the raw globals `flow, gameFlow, replay, raceStage` (`-` for a null pointer), then `driverType, speed, speed42C, vx, vy, vz, gear` (raw), `pendingShift, rpm, gas, brake, handBrake, load0-3, surface0, surface1, surfaceFlag0, surfaceFlag1, nosEngaged, nosStart, nosLeft`. The drag shift timing `dragRace, shiftBonus, gearGrind` (ticket 12) sits between `raceStage` and `driverType`. When a car pointer is bad, the car columns are empty and `NFSU2_Rumble.log` gets one `snapshot skipped` line.
+`Telemetry = 1` writes `<asi name>_telemetry_<YYYYMMDD-HHMMSS>.csv` next to the ASI, a new file per game start: a header, then one line per sampled tick, flushed at least every 0.5 s and on DLL detach. Columns: `time` (QPC s), `frame`, `device`, `state`, the raw globals `flow, gameFlow, replay, raceStage` (`-` for a null pointer), then `driverType, speed, speed42C, vx, vy, vz, gear` (raw), `pendingShift, rpm, gas, brake, handBrake, load0-3, surface0, surface1, surfaceFlag0, surfaceFlag1, nosEngaged, nosStart, nosLeft`. The drag shift timing `dragRace, shiftBonus, gearGrind` (ticket 12) sits between `raceStage` and `driverType`. The last five columns, `outHeavy, outLight, outLT, outRT, outPath`, are what the pad was left at after the tick, in percent, and `triggers` or `xinput`. When a car pointer is bad, the car columns are empty and `NFSU2_Rumble.log` gets one `snapshot skipped` line.
 
 ## 4. Live results
 

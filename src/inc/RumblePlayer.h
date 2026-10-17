@@ -56,6 +56,9 @@ class RumblePlayer {
   // call often from a thread that keeps running when the game stops ticking
   void Watchdog(double now, bool focused, const RumbleSettings& settings) { device_.Watchdog(now, focused, settings); }
 
+  RumbleLevels Sent() const { return device_.Sent(); }
+  bool         SentToTriggers() const { return device_.SentToTriggers(); }
+
   void Stop(double now, const RumbleSettings& settings) {
     RumbleResetDetectors(detectors_);
     device_.Stop(now, settings);
