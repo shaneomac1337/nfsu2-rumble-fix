@@ -85,10 +85,35 @@ struct RumbleUG2Car {
   float         load[4];         // car+0x370, per wheel; the FF jolts when the sum is above 0.05
   unsigned char surfaceFlag[2];  // car+0x390/+0x391; the FF stops its effect 9 while either is set
   int           surface[2];      // car+0x394/+0x398 surface ids; 13 + speed above 23 m/s makes the FF rumble
+  // tyres (ticket 10): per wheel, 0-1 front, 2-3 rear; the mover's export 0x5A5540 copies them from each wheel
+  unsigned char ground[4];  // car+0x390+i: the wheel touches the road (wheel+0x11C); 0-1 are surfaceFlag
+  float         slip[4];    // car+0x3B4+8i, m/s: wheel speed - road speed (wheel+0x100), 0 while it grips
+  float         skid[4];    // car+0x3B8+8i, m/s: sideways speed at the contact patch (wheel+0x104)
+  float         maxRpm;          // *(car+0x20)+0x1F8: the HUD rev gauge's full scale (0x4AA0E0 divides by it); 0 if unread
+  // NOS (ticket 09): the car's nitrous state sits at car+0x40 (docs/research/nos.md)
+  int nosStart;  // car+0x460 (nitrous +0x420): clock tick the burn started; 0 or 0x7FFFFFFF = not burning
+  int nosLeft;   // car+0x45C (nitrous +0x41C): capacity left in ticks, banked when a burn ends
 };
 
-// The core's car snapshot from the raw car. Left at zero until a ticket confirms the signal: onGround, slip, skid and
-// nosEngaged; surface stays -1 until the surface table (ticket 07) maps the UG2 ids.
+// StartNitrous 0x59FAF0 sets the start tick, FinishNitrous 0x592500 clears it; troikoss's IsTickSet
+inline bool RumbleUG2NosEngaged(const RumbleUG2Car& car) { return car.nosStart != 0 && car.nosStart != 0x7FFFFFFF; }
+
+// Tyres (ticket 10): contact, slip and skid per wheel. The game's slip is wheel minus road speed along the car's
+// heading, so reversing flips it; the snapshot wants + wheelspin, - braking whichever way the car rolls. A wheel off
+// the road neither slips nor skids, as the game lays no skid mark for it.
+const float RUMBLE_REVERSING_SPEED = -1.0f;  // m/s, signed speed below which the car rolls backwards
+
+inline void RumbleMapTyres(const RumbleUG2Car& car, RumbleCarSnapshot& s) {
+  float direction = car.speed < RUMBLE_REVERSING_SPEED ? -1.0f : 1.0f;
+  for (int i = 0; i < 4; i++) {
+    s.onGround[i] = car.ground[i] != 0;
+    s.slip[i]     = s.onGround[i] ? car.slip[i] * direction : 0.0f;
+    s.skid[i]     = s.onGround[i] ? car.skid[i] : 0.0f;
+  }
+}
+
+// The core's car snapshot from the raw car: the tyres come from RumbleMapTyres; surface stays -1 until the surface
+// table (ticket 07) maps the UG2 ids.
 inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const RumbleUG2Car& car) {
   RumbleCarSnapshot s = {};
   s.state             = state;
@@ -97,12 +122,15 @@ inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const Rumb
   s.brake     = car.brake;
   s.handBrake = car.handBrake;
   s.rpm       = car.rpm;
+  s.maxRpm    = car.maxRpm;
   s.gear      = car.gear - 1;
   s.nWheels   = 4;
   for (int i = 0; i < 4; i++) {
     s.load[i]    = car.load[i];
     s.surface[i] = -1;
   }
+  s.nosEngaged = RumbleUG2NosEngaged(car);
+  RumbleMapTyres(car, s);
   return s;
 }
 
@@ -147,9 +175,28 @@ inline bool RumbleTelemetryFlushDue(double lastFlush, double now) { return now -
 // CSV: one header line, then one line per sampled tick, in this column order.
 inline std::string RumbleTelemetryHeader() {
   return "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
-         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,focused,"
-         "impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
-         ",contacts,hitInput,hitKind,slide";
+         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,"
+         "nosStart,nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
+         ",contacts,hitInput,hitKind,slide"
+         ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3";
+}
+
+// NOS (ticket 09): the snapshot's flag, then the raw start tick and capacity left it comes from
+inline std::string RumbleTelemetryNos(const RumbleUG2Car& c) {
+  char buf[48];
+  snprintf(buf, sizeof(buf), ",%d,%d,%d", RumbleUG2NosEngaged(c) ? 1 : 0, c.nosStart, c.nosLeft);
+  return buf;
+}
+
+// the raw tyre columns (ticket 10): blank when the reader faulted
+inline std::string RumbleTelemetryTyres(const RumbleUG2Sample& s) {
+  if (!s.carRead) return std::string(12, ',');
+  char                buf[192];
+  const RumbleUG2Car& c = s.car;
+  snprintf(buf, sizeof(buf), ",%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f", c.ground[0], c.ground[1],
+           c.ground[2], c.ground[3], c.slip[0], c.slip[1], c.slip[2], c.slip[3], c.skid[0], c.skid[1], c.skid[2],
+           c.skid[3]);
+  return buf;
 }
 
 // the focus and every RumbleEvents field, so a detector that fills one shows up without touching the log
@@ -181,8 +228,8 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   line += global(s.globals.hasReplay, s.globals.replay) + ",";
   line += global(s.globals.hasRaceStage, s.globals.raceStage) + ",";
 
-  // the 20 car columns: blank when the reader faulted
-  if (!s.carRead) return line + std::string(19, ',') + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s);
+  // the 23 car columns: blank when the reader faulted
+  if (!s.carRead) return line + std::string(22, ',') + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) + RumbleTelemetryTyres(s);
 
   const RumbleUG2Car& c     = s.car;
   RumbleCarSnapshot   snap  = RumbleMakeCarSnapshot(s.state, c);
@@ -191,5 +238,5 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
            snap.speed, c.speed, c.velocity[0], c.velocity[1], c.velocity[2], c.gear, c.pendingShift ? 1 : 0, c.rpm,
            c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.surface[0], c.surface[1],
            c.surfaceFlag[0], c.surfaceFlag[1]);
-  return line + buf + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s);
+  return line + buf + RumbleTelemetryNos(c) + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) + RumbleTelemetryTyres(s);
 }

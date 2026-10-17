@@ -45,7 +45,7 @@ Prologue `55 8B EC 83 E4 F0 83 EC 34 53 56 8B F1`, the same shape as the tick's.
 - **Impact:** a wall, car or object hit with input ≥ 2, linear from 0.25 at input 2 to 1.0 at 11 (the GC range), with the same 0.15 s minimum gap as ticket 06.
 - **Scrape:** `scrapeSpeed` = that slide speed, so the core's scrape texture plays while sliding along a barrier or a car.
 - **Fallback:** the speed-drop rule decides the impact only when no contact came within 0.1 s of the tick. Contacts older than the 0.25 s tick gap (kept over a pause) are ignored.
-- Telemetry gains `contacts,hitInput,hitKind,slide` at the end of each line, which is what the calibration needs.
+- Telemetry gains `contacts,hitInput,hitKind,slide` right after the event columns, which is what the calibration needs.
 
 Deviations from the game's own trigger:
 - **The Feedback option doesn't gate it.** ADR 0001 makes the ini the only switch, so the hook doesn't hang off `0x5727b0`, which only runs when that option is on.

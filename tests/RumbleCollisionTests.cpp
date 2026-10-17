@@ -279,26 +279,18 @@ TEST_CASE("the collision patch jumps to the detour and the trampoline resumes af
 
 // --- telemetry ---
 
-namespace {
-
-bool EndsWith(const std::string& s, const std::string& tail) {
-  return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
-}
-
-}  // namespace
-
-TEST_CASE("the telemetry ends with the tick's contacts: count, strongest input, its kind, fastest slide") {
-  CHECK(EndsWith(RumbleTelemetryHeader(), ",shiftCue,contacts,hitInput,hitKind,slide"));
+TEST_CASE("the telemetry logs the tick's contacts right after the events: count, strongest input, kind, fastest slide") {
+  CHECK(RumbleTelemetryHeader().find(",shiftCue,contacts,hitInput,hitKind,slide,") != std::string::npos);
 
   RumbleUG2Sample s     = {};
   s.carRead             = true;
   s.collisions          = Hit(1.0, kRumbleHitWall, 6.5f, 12.0f);
   s.collisions.contacts = 2;
-  CHECK(EndsWith(RumbleTelemetryLine(s), ",none,2,6.500,wall,12.000"));
+  CHECK(RumbleTelemetryLine(s).find(",none,2,6.500,wall,12.000,") != std::string::npos);
 
   s.carRead    = false;
   s.collisions = RumbleCollisionFrame();
-  CHECK(EndsWith(RumbleTelemetryLine(s), ",none,0,0.000,-,0.000"));
+  CHECK(RumbleTelemetryLine(s).find(",none,0,0.000,-,0.000,") != std::string::npos);
 }
 
 TEST_CASE("each hit kind has its own name in the log") {

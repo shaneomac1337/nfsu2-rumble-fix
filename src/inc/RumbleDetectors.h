@@ -126,11 +126,57 @@ inline void RumbleDetectCollisions(RumbleCollisionState& s, RumbleImpactState& d
   }
 }
 
+// --- Gear shifts (ticket 08): the gear field changing ---
+// Works on the raw gear (car+0x434: 0 R, 1 N, 2 first ... 8 seventh, see docs/research/car-snapshot.md). Any change
+// between two valid gears is a shift, up or down, including into and out of neutral and reverse. A value outside the
+// HUD table (the -1 entry, garbage) is not a gear: it neither knocks nor becomes the gear compared against. Countdown
+// ticks are tracked too, so a gear picked on the grid does not knock on the first driving tick; the core ignores the
+// knock itself in the countdown.
+
+const int RUMBLE_GEAR_RAW_MIN = 0;  // reverse
+const int RUMBLE_GEAR_RAW_MAX = 8;  // seventh
+
+struct RumbleGearState {
+  bool   hasPrevious  = false;
+  int    previousGear = 0;
+  double previousTime = 0.0;
+};
+
+inline void RumbleDetectGearShift(RumbleGearState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
+  int gear = in.car.gear;
+  if (gear < RUMBLE_GEAR_RAW_MIN || gear > RUMBLE_GEAR_RAW_MAX) return;
+  bool recent = s.hasPrevious && in.time - s.previousTime <= RUMBLE_DETECTOR_MAX_GAP && in.time >= s.previousTime;
+  if (recent && gear != s.previousGear) out.gearShift = true;
+  s.hasPrevious  = true;
+  s.previousGear = gear;
+  s.previousTime = in.time;
+}
+
+// --- NOS (ticket 09): the engage edge ---
+// The snapshot's nosEngaged is the nitrous start tick being set (docs/research/nos.md). Only a live tick that sees it
+// go from off to on is an engage: NOS already burning on the first tick after a reset (a pause, a skipped tick) is
+// held, not engaged, so it gets the core's sustain without a kick. A state edge, so no RUMBLE_DETECTOR_MAX_GAP rule.
+
+struct RumbleNosState {
+  bool hasPrevious = false;
+  bool wasEngaged  = false;
+};
+
+inline void RumbleDetectNos(RumbleNosState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
+  bool engaged = in.snapshot.nosEngaged;
+  bool live    = in.snapshot.state == kRumbleDriving;
+  if (live && s.hasPrevious && engaged && !s.wasEngaged) out.nosEngage = true;
+  s.hasPrevious = live;
+  s.wasEngaged  = engaged;
+}
+
 // --- all detectors ---
 
 struct RumbleDetectorState {
   RumbleImpactState impact;
   RumbleCollisionState collisions;
+  RumbleGearState   gear;
+  RumbleNosState    nos;
 };
 
 // forget every previous tick: the game layer calls it when it skips a tick (the reader faulted)
@@ -144,5 +190,7 @@ inline RumbleEvents RumbleDetectEvents(RumbleDetectorState& s, const RumbleDetec
     return events;
   }
   RumbleDetectCollisions(s.collisions, s.impact, in, events);  // runs RumbleDetectImpact as its fallback
+  RumbleDetectGearShift(s.gear, in, events);
+  RumbleDetectNos(s.nos, in, events);
   return events;
 }
