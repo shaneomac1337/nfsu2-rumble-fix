@@ -42,6 +42,7 @@ class RumblePlayer {
     RumbleDetectorInput in = {};
     in.time                = sample.time;
     in.car                 = sample.car;
+    in.collisions          = sample.collisions;
     in.snapshot            = RumbleMakeCarSnapshot(focused ? sample.state : kRumblePaused, sample.car);
     RumbleEvents events    = RumbleDetectEvents(detectors_, in);
     device_.Tick(in.snapshot, events, sample.time, settings, pad);

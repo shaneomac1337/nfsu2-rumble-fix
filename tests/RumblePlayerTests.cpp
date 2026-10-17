@@ -229,3 +229,23 @@ TEST_CASE("a pad plugged in is not active until it is used") {
   Read(picker, true, 3, true, 900);  // pad 1 appears with some packet number
   CHECK(picker.Pad(RUMBLE_PAD_LAST_ACTIVE) == 0);
 }
+
+// --- collision events (ticket 13) ---
+
+TEST_CASE("a sample's contacts reach the detectors: a wall hit at steady speed rumbles, a barrier slide scrapes") {
+  Pads           pads;
+  RumblePlayer   player(pads);
+  RumbleSettings s;
+  player.Tick(Sample(0.0, 40.0f), true, s, 0);
+
+  RumbleUG2Sample hit         = Sample(TICK, 40.0f);
+  hit.collisions.contacts     = 1;
+  hit.collisions.time         = TICK;
+  hit.collisions.hitInput     = 8.0f;
+  hit.collisions.hitKind      = kRumbleHitWall;
+  hit.collisions.slideSpeed   = 14.0f;
+  RumbleEvents e              = player.Tick(hit, true, s, 0);
+  CHECK(e.impact > 0.0f);
+  CHECK(e.scrapeSpeed == 14.0f);
+  CHECK(pads.Rumbling(0));
+}

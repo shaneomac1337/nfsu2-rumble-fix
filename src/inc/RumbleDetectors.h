@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include "RumbleCollisions.h"
 #include "RumbleCore.h"
 #include "RumbleGame.h"
 
@@ -29,6 +30,7 @@ struct RumbleDetectorInput {
   double            time;  // s, steady clock
   RumbleCarSnapshot snapshot;
   RumbleUG2Car      car;
+  RumbleCollisionFrame collisions;  // the contacts on the player's car since the last tick (ticket 13)
 };
 
 // A tick that comes later than this after the previous one (a hitch, a load) is not compared with it.
@@ -71,10 +73,64 @@ inline void RumbleDetectImpact(RumbleImpactState& s, const RumbleDetectorInput& 
   s.previousTime  = in.time;
 }
 
+// --- Collisions (ticket 13): impacts and scrapes from the game's collision events ---
+// The contacts come from the hook on CollisionEvent::Accumulate (RumbleCollisions.h). A hit is an impact scaled by
+// the game's own impact input, a sliding contact is a scrape. The speed-drop rule above stays as the fallback: it
+// decides only when no contact came near the tick (the hook isn't installed, or it missed the hit). Research and
+// deviations from the game's rumble: docs/research/collision-events.md.
+
+const float  RUMBLE_COLLISION_MIN_INPUT       = 2.0f;   // the game's Impact range: inputs below 2 don't rumble
+const float  RUMBLE_COLLISION_FULL_INPUT      = 11.0f;  // and 11 is its strongest
+const double RUMBLE_COLLISION_FALLBACK_WINDOW = 0.1;    // s: a contact this recent owns the tick's speed drop
+
+struct RumbleCollisionState {
+  bool   hasContact  = false;
+  double contactTime = 0.0;
+  bool   hasImpact   = false;
+  double impactTime  = 0.0;
+};
+
+// Runs the speed-drop rule (its state lives in `drop`) and the collision events together and writes out.impact and
+// out.scrapeSpeed.
+inline void RumbleDetectCollisions(RumbleCollisionState& s, RumbleImpactState& drop, const RumbleDetectorInput& in,
+                                   RumbleEvents& out) {
+  RumbleEvents fallback = {};
+  RumbleDetectImpact(drop, in, fallback);
+  if (in.snapshot.state != kRumbleDriving) return;
+
+  const RumbleCollisionFrame& c     = in.collisions;
+  bool                        fresh = c.contacts > 0 && in.time - c.time <= RUMBLE_DETECTOR_MAX_GAP;
+  if (fresh) {
+    s.hasContact  = true;
+    s.contactTime = in.time;
+  }
+  bool contactNear = s.hasContact && in.time - s.contactTime <= RUMBLE_COLLISION_FALLBACK_WINDOW && in.time >= s.contactTime;
+
+  float impact = 0.0f;
+  if (fresh) {
+    bool hits = c.hitKind == kRumbleHitWall || c.hitKind == kRumbleHitCar || c.hitKind == kRumbleHitObject;
+    if (hits && c.hitInput >= RUMBLE_COLLISION_MIN_INPUT) {
+      float t = (c.hitInput - RUMBLE_COLLISION_MIN_INPUT) / (RUMBLE_COLLISION_FULL_INPUT - RUMBLE_COLLISION_MIN_INPUT);
+      impact  = RumbleClamp01(RUMBLE_IMPACT_MIN_HIT + (1.0f - RUMBLE_IMPACT_MIN_HIT) * t);
+    }
+    if (c.slideSpeed > out.scrapeSpeed) out.scrapeSpeed = c.slideSpeed;
+  } else if (!contactNear) {
+    impact = fallback.impact;
+  }
+
+  bool due = !s.hasImpact || in.time - s.impactTime >= RUMBLE_IMPACT_MIN_GAP || in.time < s.impactTime;
+  if (impact > 0.0f && due) {
+    if (impact > out.impact) out.impact = impact;
+    s.hasImpact  = true;
+    s.impactTime = in.time;
+  }
+}
+
 // --- all detectors ---
 
 struct RumbleDetectorState {
   RumbleImpactState impact;
+  RumbleCollisionState collisions;
 };
 
 // forget every previous tick: the game layer calls it when it skips a tick (the reader faulted)
@@ -87,6 +143,6 @@ inline RumbleEvents RumbleDetectEvents(RumbleDetectorState& s, const RumbleDetec
     RumbleResetDetectors(s);
     return events;
   }
-  RumbleDetectImpact(s.impact, in, events);
+  RumbleDetectCollisions(s.collisions, s.impact, in, events);  // runs RumbleDetectImpact as its fallback
   return events;
 }
