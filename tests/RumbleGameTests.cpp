@@ -155,9 +155,13 @@ TEST_CASE("the snapshot carries the state, pedals, rpm and the four wheel loads"
   CHECK(s.load[3] == doctest::Approx(0.4f));
 }
 
-TEST_CASE("surfaces stay unmapped in the snapshot until the surface table exists") {
-  RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleDriving, SecondGear());
-  for (int i = 0; i < 4; i++) CHECK(s.surface[i] == -1);
+TEST_CASE("the snapshot maps the front surface id onto wheels 0-1 and the rear one onto 2-3") {
+  RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleDriving, SecondGear());  // 13 PUDDLE, 8 DIRT
+  CHECK(s.surface[0] == kSurfaceWater);
+  CHECK(s.surface[1] == kSurfaceWater);
+  CHECK(s.surface[2] == kSurfaceOffroad);
+  CHECK(s.surface[3] == kSurfaceOffroad);
+  for (int i = 0; i < 4; i++) CHECK_FALSE(s.onGround[i]);  // a surface id alone is no contact: the ground bytes are 0
   CHECK_FALSE(s.nosEngaged);
 }
 
@@ -175,6 +179,19 @@ TEST_CASE("no start tick, or the unset tick 0x7fffffff, is NOS off") {
   CHECK_FALSE(RumbleMakeCarSnapshot(kRumbleDriving, c).nosEngaged);
   c.nosStart = 0x7fffffff;
   CHECK_FALSE(RumbleMakeCarSnapshot(kRumbleDriving, c).nosEngaged);
+}
+
+TEST_CASE("a surface id of 0 is no surface and an unknown id is tarmac; contact comes from the ground bytes") {
+  RumbleUG2Car c = SecondGear();
+  c.surface[0]   = 0;
+  c.surface[1]   = 99;
+  c.ground[0]    = 1;
+  c.ground[2]    = 0;
+  RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleDriving, c);
+  CHECK(s.surface[0] == -1);
+  CHECK(s.onGround[0]);
+  CHECK(s.surface[2] == kSurfaceTarmac);
+  CHECK_FALSE(s.onGround[2]);
 }
 
 namespace {
@@ -206,6 +223,7 @@ TEST_CASE("the telemetry header names every column, in the order of the lines") 
         "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,nosStart,"
         "nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
+        ",contacts,hitInput,hitKind,slide"
         ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3");
 }
 
@@ -213,6 +231,7 @@ TEST_CASE("a telemetry line shows the tick, the state with its raw globals and t
   CHECK(RumbleTelemetryLine(RacingSample()) ==
         "12.500,4711,0,driving,6,4,0,4,1,5.000,4.900,3.000,-4.000,0.000,3,0,"
         "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,0,0,0,1,0.000,0.000,0,0.000,0.000,0,0,none"
+        ",0,0.000,-,0.000"
         ",0,0,0,0,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000");
 }
 

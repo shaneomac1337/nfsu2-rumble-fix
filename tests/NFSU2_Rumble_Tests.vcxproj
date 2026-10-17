@@ -65,7 +65,9 @@
     <ClCompile Include="RumbleGameTests.cpp" />
     <ClCompile Include="RumbleDetectorTests.cpp" />
     <ClCompile Include="RumblePlayerTests.cpp" />
+    <ClCompile Include="RumbleCollisionTests.cpp" />
     <ClCompile Include="RumbleTyreTests.cpp" />
+    <ClCompile Include="RumbleSurfaceTests.cpp" />
     <ClCompile Include="RumbleCarEffectsTests.cpp" />
     <ClCompile Include="RumbleNosTests.cpp" />
     <ClCompile Include="RumbleTriggerTests.cpp" />
@@ -78,6 +80,7 @@
     <ClInclude Include="..\src\inc\RumbleGame.h" />
     <ClInclude Include="..\src\inc\RumbleDetectors.h" />
     <ClInclude Include="..\src\inc\RumblePlayer.h" />
+    <ClInclude Include="..\src\inc\RumbleCollisions.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <!-- run the tests after every build, so a failing test fails the build -->

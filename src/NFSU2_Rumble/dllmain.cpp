@@ -20,6 +20,7 @@
 #include <stdio.h>
 
 #include "CarReader.h"
+#include "CollisionHook.h"
 #include "RumbleConfig.h"
 #include "RumbleGame.h"
 #include "RumblePlayer.h"
@@ -138,6 +139,24 @@ void LogFaultOnce(const char* what) {
   Log(std::string("snapshot skipped: ") + what + " (logged once)");
 }
 
+// Collision events (ticket 13). Both hooks run on the game thread, so these need no lock: OnCollision adds every
+// contact on the player's car to gCollisions, and the next sampled tick takes them.
+const void*          gPlayerCar = NULL;  // the car the tick sampled last
+RumbleCollisionFrame gCollisions;
+bool                 gContactSeen = false;
+
+void OnCollision(void* event, const float* impulse, float slideSpeed) {
+  RumbleContactReading contact = {};
+  if (!RumbleReadContact(event, impulse, slideSpeed, gPlayerCar, contact)) return;
+  RumbleAddContact(gCollisions, contact, RumbleGetTime());
+  if (!gContactSeen) {
+    gContactSeen = true;
+    Log(std::string("collision events: first contact on the player's car, ") +
+        RumbleHitKindName(RumbleClassifyContact(contact.otherType, contact.otherNormalZ)) + ", mass " +
+        std::to_string(contact.mass));
+  }
+}
+
 // The game-side tick: runs on the game thread before the original 0x406460. Samples the player's car once per frame
 // (a driver-type-2 car calls it twice) and logs it with Telemetry = 1.
 void OnTick(void* steering, float input, int device) {
@@ -161,6 +180,9 @@ void OnTick(void* steering, float input, int device) {
   sample.carRead = RumbleReadCar(car, sample.car);
   if (!sample.carRead) LogFaultOnce("bad car pointer");
   sample.focused = GameHasFocus();
+  sample.collisions = gCollisions;  // the contacts since the last sampled tick
+  gCollisions       = RumbleCollisionFrame();
+  gPlayerCar        = car;
 
   EnterCriticalSection(&gLock);
   sample.events = gPlayer.Tick(sample, sample.focused, gSettings, TickPad());
@@ -230,6 +252,11 @@ void Init(HMODULE module) {
   gHooked = RumbleInstallTickHook(&OnTick, result);
   Log(config + ", " + result, true);
   if (gHooked) StartWatchdog(module);
+  if (gHooked) {
+    // without it, impacts keep the speed-drop rule
+    RumbleInstallCollisionHook(&OnCollision, result);
+    Log(result);
+  }
 
   if (gHooked && gSettings.telemetry) {
     std::string path = RumbleTelemetryPathFor(asiPath);
