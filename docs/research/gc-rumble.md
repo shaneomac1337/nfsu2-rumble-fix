@@ -310,3 +310,12 @@ None of these are decided here. They are the places where the spec's design diff
 - **Gear shift:** the GC has no rumble on a normal shift. It has a gear *grind* only. The spec's gear knock is a MW addition.
 - **Kerbs and road bumps:** GC ships them disabled (and tied to metal grates). The spec's kerb effect is a MW addition.
 - **Fatigue:** GC hard-mutes a type for 4 s after 10 s of continuous firing. The spec's fatigue fade is a softer version of the same idea.
+
+### 8.1 Recorded deviations
+
+- **Impact (ticket 06).** Kept from the GC: the Small envelope `(0,255)(.05,200)(.07,80)(.8,0)` is the impact pulse on the light (right) motor, the strength grows with the size of the hit, and nothing fires in replay, pause or the front end. Deviations:
+  - **Trigger:** the GC fires on `Collision::AddImpulse` with `|impulse| · massFactor` (×10 against walls), inputs 2..11. The PC has no confirmed collision data yet, so the trigger is the speed-drop rule the PC FF already uses: |velocity| falls by more than 4 m/s in one tick, at least 0.15 s after the last impact (the GC has no minimum gap; its 3 slots per port play the strongest instead). The drop maps linearly to a strength of 0.25 (just over 4 m/s) to 1.0 (16 m/s or more). Ticket 13 may switch to collision events.
+  - **Scale:** the GC scale (0.3..2.0) stretches the envelope's time as well as its level, so a hard GC hit lasts up to 1.6 s and a light one 0.24 s. Ours scales the level only: every hit has the same 0.8 s shape, which reads better on a proportional motor and keeps the MW core unchanged.
+  - **Heavy motor:** the GC has one motor. Above a strength of 0.4 the MW core also plays the Big envelope `(0,255)(.15,255)(.2,120)(1.2,0)` (unused on the GC) on the heavy (left) motor, so a hard hit has weight.
+  - **Level:** the strength is a proportional level (times the Impacts setting and Intensity), not on/off above 60/255.
+  - **Pause:** running impact pulses stop at once (§8, pause), as the spec asks.

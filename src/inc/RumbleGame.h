@@ -105,7 +105,8 @@ inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const Rumb
   return s;
 }
 
-// One telemetry line's worth: the tick, the globals and the car, or carRead = false when the reader faulted.
+// One telemetry line's worth: the tick, the globals and the car, or carRead = false when the reader faulted, then the
+// focus and the detected events the tick produced.
 struct RumbleUG2Sample {
   double           time;    // s, RumbleGetTime()
   unsigned         frame;   // *0x7FB724
@@ -114,7 +115,18 @@ struct RumbleUG2Sample {
   RumbleGameState  state;
   bool             carRead;
   RumbleUG2Car     car;
+  bool             focused;  // the game window was the foreground window
+  RumbleEvents     events;   // what the detectors made of this tick
 };
+
+inline const char* RumbleShiftCueName(RumbleShiftCue cue) {
+  switch (cue) {
+    case kShiftCueNone: return "none";
+    case kShiftCuePerfect: return "perfect";
+    case kShiftCueMiss: return "miss";
+  }
+  return "?";
+}
 
 inline const char* RumbleGameStateName(RumbleGameState state) {
   switch (state) {
@@ -133,7 +145,18 @@ inline bool RumbleTelemetryFlushDue(double lastFlush, double now) { return now -
 // CSV: one header line, then one line per sampled tick, in this column order.
 inline std::string RumbleTelemetryHeader() {
   return "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
-         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1";
+         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,focused,"
+         "impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue";
+}
+
+// the focus and every RumbleEvents field, so a detector that fills one shows up without touching the log
+inline std::string RumbleTelemetryEvents(const RumbleUG2Sample& s) {
+  char                buf[160];
+  const RumbleEvents& e = s.events;
+  snprintf(buf, sizeof(buf), ",%d,%.3f,%.3f,%d,%.3f,%.3f,%d,%d,%s", s.focused ? 1 : 0, e.impact, e.landing,
+           e.bump ? 1 : 0, e.bumpStrength, e.scrapeSpeed, e.gearShift ? 1 : 0, e.nosEngage ? 1 : 0,
+           RumbleShiftCueName(e.shiftCue));
+  return buf;
 }
 
 inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
@@ -148,7 +171,7 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   line += global(s.globals.hasRaceStage, s.globals.raceStage) + ",";
 
   // the 20 car columns: blank when the reader faulted
-  if (!s.carRead) return line + std::string(19, ',');
+  if (!s.carRead) return line + std::string(19, ',') + RumbleTelemetryEvents(s);
 
   const RumbleUG2Car& c     = s.car;
   RumbleCarSnapshot   snap  = RumbleMakeCarSnapshot(s.state, c);
@@ -157,5 +180,5 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
            snap.speed, c.speed, c.velocity[0], c.velocity[1], c.velocity[2], c.gear, c.pendingShift ? 1 : 0, c.rpm,
            c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.surface[0], c.surface[1],
            c.surfaceFlag[0], c.surfaceFlag[1]);
-  return line + buf;
+  return line + buf + RumbleTelemetryEvents(s);
 }

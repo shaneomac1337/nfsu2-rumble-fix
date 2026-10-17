@@ -14,22 +14,43 @@
 
 // Entry point. On load: read [Rumble] from NFSU2_Rumble.ini next to the ASI, and with Enabled = 1 hook the tick.
 // Every outcome is one line in NFSU2_Rumble.log (named after the ASI) next to it. No message boxes.
+// Each sampled tick goes through RumblePlayer (detectors, core, XInput) to the pad; a watchdog thread stops the
+// motors when the ticks stop or the game loses focus (stop cases: RumblePlayer.h).
 
 #include <stdio.h>
 
 #include "CarReader.h"
 #include "RumbleConfig.h"
 #include "RumbleGame.h"
+#include "RumblePlayer.h"
 #include "RumbleWin.h"
 #include "TickHook.h"
 
 namespace {
 
 RumbleSettings   gSettings;
+int              gPadSetting = 0;  // [Rumble] Pad: 0-3, or RUMBLE_PAD_LAST_ACTIVE
 RumbleWinBackend gBackend;
 std::string      gLogPath;  // <asi name>.log next to the ASI
 bool             gHooked   = false;
 bool             gTickSeen = false;
+
+// The player's rumble. The game thread ticks it and the watchdog thread checks it, so both take gLock.
+RumblePlayer     gPlayer(gBackend);
+CRITICAL_SECTION gLock;
+volatile LONG    gActivePad = 0;  // the last active pad, kept by the watchdog thread when Pad = -1
+volatile LONG    gQuit      = 0;
+
+// the foreground window belongs to the game's process (alt-tab, a minimised game, a window on top all lose it)
+bool GameHasFocus() {
+  HWND window = GetForegroundWindow();
+  if (!window) return false;
+  DWORD process = 0;
+  GetWindowThreadProcessId(window, &process);
+  return process == GetCurrentProcessId();
+}
+
+int TickPad() { return gPadSetting >= 0 ? gPadSetting : (int)gActivePad; }
 
 std::string ModulePath(HMODULE module) {
   char path[MAX_PATH] = {};
@@ -105,28 +126,71 @@ void OnTick(void* steering, float input, int device) {
   sample.state   = RumbleClassifyGameState(sample.globals);
   sample.carRead = RumbleReadCar(car, sample.car);
   if (!sample.carRead) LogFaultOnce("bad car pointer");
+  sample.focused = GameHasFocus();
+
+  EnterCriticalSection(&gLock);
+  sample.events = gPlayer.Tick(sample, sample.focused, gSettings, TickPad());
+  LeaveCriticalSection(&gLock);
 
   if (gTelemetryOn) gTelemetry.Write(sample);
+}
 
-  // Tickets 06+ plug in here: on sample.carRead, RumbleMakeCarSnapshot(sample.state, sample.car) feeds the UG2
-  // detectors, and the snapshot plus their RumbleEvents go to a RumbleDevice::Tick.
+// Keeps running when the game stops ticking (offline pause, front end, a hang): stops the motors after the watchdog
+// timeout or on focus loss, and with Pad = -1 polls the pads for the last active one.
+DWORD WINAPI WatchdogThread(LPVOID) {
+  // Windows.Gaming.Input calls can come from here (the trigger path): give the thread an apartment
+  CoInitializeEx(NULL, COINIT_MULTITHREADED);
+  RumblePadPicker picker;
+  double          lastPoll = -1.0;
+  while (!gQuit) {
+    Sleep(50);
+    double now = RumbleGetTime();
+    if (gPadSetting == RUMBLE_PAD_LAST_ACTIVE && (lastPoll < 0.0 || now - lastPoll >= 0.25)) {
+      lastPoll = now;
+      RumblePadReading pads[RUMBLE_MAX_PADS];
+      for (int i = 0; i < RUMBLE_MAX_PADS; i++) {
+        XINPUT_STATE state = {};
+        pads[i].connected  = XInputGetState((DWORD)i, &state) == ERROR_SUCCESS;
+        pads[i].packet     = state.dwPacketNumber;
+      }
+      picker.Update(pads);
+      InterlockedExchange(&gActivePad, picker.Pad(RUMBLE_PAD_LAST_ACTIVE));
+    }
+    EnterCriticalSection(&gLock);
+    gPlayer.Watchdog(now, GameHasFocus(), gSettings);
+    LeaveCriticalSection(&gLock);
+  }
+  return 0;
+}
+
+void StartWatchdog(HMODULE module) {
+  // the thread runs this module's code until the process exits, so the module must never unload
+  HMODULE pinned = NULL;
+  GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCSTR)module, &pinned);
+  HANDLE thread = CreateThread(NULL, 0, &WatchdogThread, NULL, 0, NULL);
+  if (thread)
+    CloseHandle(thread);
+  else
+    Log("watchdog: can't start its thread, the motors won't stop on their own if the game stops ticking");
 }
 
 void Init(HMODULE module) {
   std::string asiPath = ModulePath(module);
   gLogPath            = RumbleLogPathFor(asiPath);
-  gSettings           = RumbleLoadSettings(RumbleFileNextTo(asiPath, RUMBLE_INI_NAME));
+  gSettings           = RumbleLoadSettings(RumbleFileNextTo(asiPath, RUMBLE_INI_NAME), &gPadSetting);
 
   std::string config = std::string("NFSU2_Rumble: Enabled=") + (gSettings.enabled ? "1" : "0") +
-                       " Telemetry=" + (gSettings.telemetry ? "1" : "0");
+                       " Telemetry=" + (gSettings.telemetry ? "1" : "0") + " Pad=" + std::to_string(gPadSetting);
   if (!gSettings.enabled) {
     Log(config + ", nothing installed", true);
     return;
   }
 
+  InitializeCriticalSection(&gLock);
   std::string result;
   gHooked = RumbleInstallTickHook(&OnTick, result);
   Log(config + ", " + result, true);
+  if (gHooked) StartWatchdog(module);
 
   if (gHooked && gSettings.telemetry) {
     std::string path = RumbleTelemetryPathFor(asiPath);
@@ -142,7 +206,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     DisableThreadLibraryCalls(module);
     Init(module);
   } else if (reason == DLL_PROCESS_DETACH && gHooked) {
-    // don't leave the motors running after the game exits
+    // don't leave the motors running after the game exits. No gLock: at process exit the other threads are already
+    // gone, possibly holding it.
+    InterlockedExchange(&gQuit, 1);
     RumbleStopAllPads(gBackend, gSettings, true);
     gTelemetry.Flush();
   }

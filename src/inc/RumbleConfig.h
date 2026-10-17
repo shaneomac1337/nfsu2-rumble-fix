@@ -44,11 +44,25 @@ inline RumbleSettings RumbleReadSettings(const mINI::INIStructure& ini) {
   return settings;
 }
 
-// a missing or unreadable file gives the defaults
-inline RumbleSettings RumbleLoadSettings(const std::string& path) {
+// [Rumble] Pad: the XInput pad the rumble goes to. 0-3 is that pad; RUMBLE_PAD_LAST_ACTIVE (-1) follows the pad that
+// was used last. Not in the MW fork, whose rumble went through the game's own pad; the default 0 is the pad
+// XtendedInput 2.7 reads. Anything else keeps pad 0.
+const int RUMBLE_PAD_LAST_ACTIVE = -1;
+
+inline int RumbleReadPad(const mINI::INIStructure& ini) {
+  long pad;
+  if (!ini.has("Rumble")) return 0;
+  const mINI::INIMap<std::string>& rumble = ini.get("Rumble");
+  if (!rumble.has("Pad") || !RumbleParseLong(rumble.get("Pad"), pad)) return 0;
+  return pad >= RUMBLE_PAD_LAST_ACTIVE && pad <= 3 ? (int)pad : 0;
+}
+
+// a missing or unreadable file gives the defaults; pad, if given, gets the Pad key
+inline RumbleSettings RumbleLoadSettings(const std::string& path, int* pad = NULL) {
   mINI::INIFile      file(path);
   mINI::INIStructure ini;
   file.read(ini);
+  if (pad) *pad = RumbleReadPad(ini);
   return RumbleReadSettings(ini);
 }
 
