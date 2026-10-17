@@ -36,10 +36,19 @@ const uintptr_t kBodyCar     = 0x130;  // CarCollisionBody::car130 (MoverModeOwn
 const uintptr_t kBodyFace    = 0x60;   // TrackPolygonCollisionBody::face60, normal z at +0x78
 const uintptr_t kFaceNormalZ = 0x78;
 
+// The outer guard: a fault anywhere in the handler must not break the game; RumbleReadContact guards its own reads,
+// so reaching this can at worst leak the handler's C++ objects (no /EHa).
+void CallHandlerSafely(void* event, const float* impulse, float slideSpeed) {
+  __try {
+    gHandler(event, impulse, slideSpeed);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+  }
+}
+
 // __fastcall with an unused EDX has the shape of the __thiscall original: ECX = this, three stack arguments, callee
 // pops 12 bytes. Always runs the original.
 void __fastcall AccumulateDetour(void* event, void* /*edx*/, const float* point, const float* impulse, float slideSpeed) {
-  if (gHandler) gHandler(event, impulse, slideSpeed);
+  if (gHandler) CallHandlerSafely(event, impulse, slideSpeed);
   gOriginal(event, point, impulse, slideSpeed);
 }
 

@@ -17,8 +17,8 @@
 
 // Called once per frame per human car (twice for driver type 2, docs/research/pc-tick-hook.md section 3.3), on the
 // game thread, before the original runs. steering: the HumanSteering* (car = *(void**)steering); input: the steering
-// value; device: the input-device slot. The detour adds no fault guard: the handler guards its own game-memory reads
-// (CarReader.cpp) and anything it does under a lock, and the original always runs after it.
+// value; device: the input-device slot. The handler guards its own game-memory reads (CarReader.cpp) and its locked
+// work; the detour adds an outer guard, so any other fault is swallowed too, and the original always runs after it.
 typedef void (*RumbleTickHandler)(void* steering, float input, int device);
 
 // Checks the bytes at 0x406460 and installs the detour only if they are the stock v1.2 prologue. Returns whether it
