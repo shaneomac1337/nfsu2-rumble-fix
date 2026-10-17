@@ -281,6 +281,35 @@ inline void RumbleDetectNos(RumbleNosState& s, const RumbleDetectorInput& in, Ru
   s.wasEngaged  = engaged;
 }
 
+// --- Drag shift timing (ticket 12): the game's own Perfect Shift / Missed Shift ---
+// docs/research/drag-shift-timing.md. The drag HUD (DragTachometer 0x4C7090) rates an upshift on the tick the gear
+// changes, from the shift bonus the drivetrain stored when the shift was asked for: above 0.5 is "Perfect Shift!".
+// "Missed Shift!" is the gear grind, a shift the gearbox refused (IsGrindingGears), shown on its rising edge.
+// Good Shift, Short Shift and Over Rev stay silent: the cue is for Perfect and Missed only. Only in drag races (the
+// HUD's flags; the bonus is only written there).
+
+const float RUMBLE_SHIFT_PERFECT_BONUS = 0.5f;  // the HUD's Perfect / Good split
+
+struct RumbleShiftTimingState {
+  bool   hasPrevious   = false;
+  int    previousGear  = 0;
+  bool   previousGrind = false;
+  double previousTime  = 0.0;
+};
+
+inline void RumbleDetectShiftTiming(RumbleShiftTimingState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
+  if (in.car.gear < RUMBLE_GEAR_RAW_MIN || in.car.gear > RUMBLE_GEAR_RAW_MAX) return;  // not a gear (ticket 08)
+  bool recent = s.hasPrevious && in.time - s.previousTime <= RUMBLE_DETECTOR_MAX_GAP && in.time >= s.previousTime &&
+                in.car.dragRace;
+  if (recent && in.car.gear > s.previousGear && in.car.shiftBonus > RUMBLE_SHIFT_PERFECT_BONUS)
+    out.shiftCue = kShiftCuePerfect;
+  if (recent && in.car.gearGrind && !s.previousGrind) out.shiftCue = kShiftCueMiss;
+  s.hasPrevious   = true;
+  s.previousGear  = in.car.gear;
+  s.previousGrind = in.car.gearGrind;
+  s.previousTime  = in.time;
+}
+
 // --- all detectors ---
 
 struct RumbleDetectorState {
@@ -290,6 +319,7 @@ struct RumbleDetectorState {
   RumbleCollisionState collisions;
   RumbleGearState   gear;
   RumbleNosState    nos;
+  RumbleShiftTimingState shiftTiming;
 };
 
 // forget every previous tick: the game layer calls it when it skips a tick (the reader faulted)
@@ -307,5 +337,6 @@ inline RumbleEvents RumbleDetectEvents(RumbleDetectorState& s, const RumbleDetec
   RumbleDetectKerb(s.kerb, in, events);
   RumbleDetectGearShift(s.gear, in, events);
   RumbleDetectNos(s.nos, in, events);
+  RumbleDetectShiftTiming(s.shiftTiming, in, events);
   return events;
 }

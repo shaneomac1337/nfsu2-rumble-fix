@@ -25,6 +25,11 @@ const uintptr_t kGameFlow         = 0x8900D8;  // gameFlow8900D8: pointer, [0] =
 const uintptr_t kReplay           = 0x8650B8;  // replay object pointer, [0] != 0 during playback (candidate)
 const uintptr_t kRaceStatus       = 0x890118;  // raceStatus890118: pointer, [0] = race stage
 const uintptr_t kFrameCounter     = 0x7FB724;  // collisionFrame7FB724, bumped once per main-loop pass
+// drag shift timing (ticket 12, docs/research/drag-shift-timing.md)
+const uintptr_t kDragFlag         = 0x89E7D8;  // gameFlag89E7D8 (char, 0x89E7A0+0x38); 0x4018F0 ORs it with 0x890108
+const uintptr_t kDragFlag2        = 0x890108;  // value890108 (int)
+const uintptr_t kDriveShiftGrind  = 0x5C;      // drivetrain: grind start time, IsGrindingGears 0x5ECE20 is > 0
+const uintptr_t kDriveShiftBonus  = 0x68;      // drivetrain: shift bonus, GetShiftBonus 0x5ECEA0
 
 // car (MoverModeOwner)
 const uintptr_t kCarRaceEntry   = 0x18;
@@ -121,6 +126,10 @@ bool RumbleReadCar(const void* carPtr, RumbleUG2Car& out) {
       out.slip[i]   = At<float>(car, kCarWheelSlip + 8 * i);
       out.skid[i]   = At<float>(car, kCarWheelSlip + 8 * i + 4);
     }
+    // the drivetrain is `shift` (*(car+0x34)+0x4C); car+0x28 == 1 is already checked by RumbleReadPlayerCar
+    out.dragRace   = At<char>(kDragFlag, 0) != 0 || At<int>(kDragFlag2, 0) != 0;
+    out.shiftBonus = At<float>(shift, kDriveShiftBonus);
+    out.gearGrind  = At<float>(shift, kDriveShiftGrind) > 0.0f;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return false;
   }

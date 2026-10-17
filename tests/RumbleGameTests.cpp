@@ -220,7 +220,8 @@ RumbleUG2Sample RacingSample() {
 
 TEST_CASE("the telemetry header names every column, in the order of the lines") {
   CHECK(RumbleTelemetryHeader() ==
-        "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
+        "time,frame,device,state,flow,gameFlow,replay,raceStage,dragRace,shiftBonus,gearGrind,"
+        "driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,nosStart,"
         "nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
         ",contacts,hitInput,hitKind,slide"
@@ -229,10 +230,22 @@ TEST_CASE("the telemetry header names every column, in the order of the lines") 
 
 TEST_CASE("a telemetry line shows the tick, the state with its raw globals and the raw car") {
   CHECK(RumbleTelemetryLine(RacingSample()) ==
-        "12.500,4711,0,driving,6,4,0,4,1,5.000,4.900,3.000,-4.000,0.000,3,0,"
+        "12.500,4711,0,driving,6,4,0,4,0,0.000,0,1,5.000,4.900,3.000,-4.000,0.000,3,0,"
         "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,0,0,0,1,0.000,0.000,0,0.000,0.000,0,0,none"
         ",0,0.000,-,0.000"
         ",0,0,0,0,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000");
+}
+
+TEST_CASE("the drag shift-timing state follows the globals, blank when the car wasn't read") {
+  RumbleUG2Sample s = RacingSample();
+  s.car.dragRace    = true;
+  s.car.shiftBonus  = 0.85f;
+  s.car.gearGrind   = true;
+  CHECK(RumbleTelemetryLine(s).find("12.500,4711,0,driving,6,4,0,4,1,0.850,1,1,") == 0);
+  s.carRead        = false;
+  std::string line = RumbleTelemetryLine(s);
+  CHECK(line.find("12.500,4711,0,driving,6,4,0,4,,,,") == 0);
+  CHECK(Columns(line) == Columns(RumbleTelemetryHeader()));
 }
 
 TEST_CASE("a telemetry line shows whether NOS is burning, with its raw start tick and the capacity left") {

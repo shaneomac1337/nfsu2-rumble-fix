@@ -94,6 +94,10 @@ struct RumbleUG2Car {
   // NOS (ticket 09): the car's nitrous state sits at car+0x40 (docs/research/nos.md)
   int nosStart;  // car+0x460 (nitrous +0x420): clock tick the burn started; 0 or 0x7FFFFFFF = not burning
   int nosLeft;   // car+0x45C (nitrous +0x41C): capacity left in ticks, banked when a burn ends
+  // drag shift timing (ticket 12, docs/research/drag-shift-timing.md); drivetrain = *(*(car+0x34)+0x4C)
+  bool  dragRace;    // 0x4018F0: *(char*)0x89E7D8 || *(int*)0x890108, the flags that pick the drag HUD
+  float shiftBonus;  // GetShiftBonus 0x5ECEA0: drivetrain+0x68; 1 / 0.85 Perfect, 0.5 Good, 0 Short, -1 Over Rev
+  bool  gearGrind;   // IsGrindingGears 0x5ECE20: drivetrain+0x5C > 0, the HUD's "Missed Shift!"
 };
 
 // StartNitrous 0x59FAF0 sets the start tick, FinishNitrous 0x592500 clears it; troikoss's IsTickSet
@@ -175,11 +179,20 @@ inline bool RumbleTelemetryFlushDue(double lastFlush, double now) { return now -
 
 // CSV: one header line, then one line per sampled tick, in this column order.
 inline std::string RumbleTelemetryHeader() {
-  return "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
+  return "time,frame,device,state,flow,gameFlow,replay,raceStage,dragRace,shiftBonus,gearGrind,"
+         "driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
          "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,"
          "nosStart,nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
          ",contacts,hitInput,hitKind,slide"
          ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3";
+}
+
+// the drag shift-timing state (ticket 12), between the globals and the car columns: blank when the reader faulted
+inline std::string RumbleTelemetryShiftTiming(const RumbleUG2Sample& s) {
+  if (!s.carRead) return std::string(3, ',');
+  char buf[48];
+  snprintf(buf, sizeof(buf), "%d,%.3f,%d,", s.car.dragRace ? 1 : 0, s.car.shiftBonus, s.car.gearGrind ? 1 : 0);
+  return buf;
 }
 
 // NOS (ticket 09): the snapshot's flag, then the raw start tick and capacity left it comes from
@@ -228,9 +241,12 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   line += global(s.globals.hasGameFlow, s.globals.gameFlow) + ",";
   line += global(s.globals.hasReplay, s.globals.replay) + ",";
   line += global(s.globals.hasRaceStage, s.globals.raceStage) + ",";
+  line += RumbleTelemetryShiftTiming(s);
 
   // the 23 car columns: blank when the reader faulted
-  if (!s.carRead) return line + std::string(22, ',') + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) + RumbleTelemetryTyres(s);
+  if (!s.carRead)
+    return line + std::string(22, ',') + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) +
+           RumbleTelemetryTyres(s);
 
   const RumbleUG2Car& c     = s.car;
   RumbleCarSnapshot   snap  = RumbleMakeCarSnapshot(s.state, c);
@@ -239,5 +255,6 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
            snap.speed, c.speed, c.velocity[0], c.velocity[1], c.velocity[2], c.gear, c.pendingShift ? 1 : 0, c.rpm,
            c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.surface[0], c.surface[1],
            c.surfaceFlag[0], c.surfaceFlag[1]);
-  return line + buf + RumbleTelemetryNos(c) + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) + RumbleTelemetryTyres(s);
+  return line + buf + RumbleTelemetryNos(c) + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) +
+         RumbleTelemetryTyres(s);
 }
