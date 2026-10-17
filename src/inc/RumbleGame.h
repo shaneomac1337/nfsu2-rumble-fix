@@ -1,0 +1,161 @@
+/*
+// clang-format off
+//
+//    MIT License
+//    Rumble: Copyright (c) 2026 Martin Penkava
+//
+// clang-format on
+*/
+
+// The pure half of the UG2 game layer: the raw values the reader takes from game memory, what game state they mean,
+// once-per-frame sampling, the mapping into the core's car snapshot and the telemetry log lines. No Windows headers
+// and no game memory, so the host tests drive it. The reader that fills these structs is CarReader.cpp in the ASI.
+//
+// Addresses and names: troikoss/nfsu2-re @ 1087484 (MIT), https://github.com/troikoss/nfsu2-re
+// Gates and offsets: docs/research/pc-tick-hook.md and docs/research/car-snapshot.md.
+
+#pragma once
+
+#include <stdio.h>
+
+#include <string>
+
+#include "RumbleCore.h"
+
+// The game-state globals as read this tick. has* is false when the pointer on the way is null; the value is then 0.
+struct RumbleUG2Globals {
+  int  flowManager;  // *0x8654A4 GameFlowManager state: 6 RACING, 3 IN_FRONTEND
+  bool hasGameFlow;
+  int  gameFlow;  // **0x8900D8: 4 live, 6 pause or in-game menu
+  bool hasReplay;
+  int  replay;  // **0x8650B8: != 0 during replay playback (candidate)
+  bool hasRaceStage;
+  int  raceStage;  // **0x890118: 1 FLYBY, 2 PRERACE, 3 COUNTDOWN, 4 RACING
+};
+
+inline RumbleGameState RumbleClassifyGameState(const RumbleUG2Globals& g) {
+  if (g.flowManager != 6) return kRumbleMenus;
+  if (!g.hasGameFlow || g.gameFlow != 4) return kRumblePaused;
+  if (g.hasReplay && g.replay != 0) return kRumbleReplay;
+  if (g.hasRaceStage && g.raceStage >= 1 && g.raceStage <= 3) return kRumbleCountdown;
+  return kRumbleDriving;
+}
+
+// Once-per-frame sampling. 0x406460 runs twice a frame for a driver-type-2 car (docs/research/pc-tick-hook.md 3.3), so
+// the reader takes the snapshot on the first call per car and frame. frame: the main-loop counter collisionFrame7FB724
+// (*0x7FB724), which the main loop bumps once per pass (0x57a0e0).
+class RumbleFrameGate {
+ public:
+  bool First(const void* car, unsigned frame) {
+    for (int i = 0; i < kSlots; i++) {
+      if (slot_[i].car != car) continue;
+      if (slot_[i].frame == frame) return false;
+      slot_[i].frame = frame;
+      return true;
+    }
+    // a car not seen yet takes the oldest slot (split screen has two human cars)
+    slot_[next_].car   = car;
+    slot_[next_].frame = frame;
+    next_              = (next_ + 1) % kSlots;
+    return true;
+  }
+
+ private:
+  static const int kSlots = 2;
+  struct Slot {
+    const void* car;
+    unsigned    frame;
+  };
+  Slot slot_[kSlots] = {};
+  int  next_         = 0;
+};
+
+// The player's car as read this tick (car = *(void**)HumanSteering). Field status: docs/research/car-snapshot.md.
+struct RumbleUG2Car {
+  int           driverType;      // car+0x24: 1 human, 2 AI with an embedded human input (autopilot?)
+  float         velocity[3];     // car+0x70, m/s; the game's FF takes its length as the speed
+  float         speed;           // car+0x42C, m/s, signed (negative reversing)
+  int           gear;            // car+0x434: 0 R, 1 N, 2 first ... (HUD letters at 0x7F66A4)
+  bool          pendingShift;    // HasPendingShift 0x5ECD70: *(*(*(car+0x34)+0x4C)+0x48) != 0
+  float         rpm;             // car+0x440, the RPM the pedals and the HUD gauge use
+  float         gas;             // car->input30 (car+0x30) +0x20C, 0-1
+  float         handBrake;       // input +0x210, 0-1 (candidate)
+  float         brake;           // input +0x214, 0-1 (candidate)
+  float         load[4];         // car+0x370, per wheel; the FF jolts when the sum is above 0.05
+  unsigned char surfaceFlag[2];  // car+0x390/+0x391; the FF stops its effect 9 while either is set
+  int           surface[2];      // car+0x394/+0x398 surface ids; 13 + speed above 23 m/s makes the FF rumble
+};
+
+// The core's car snapshot from the raw car. Left at zero until a ticket confirms the signal: onGround, slip, skid and
+// nosEngaged; surface stays -1 until the surface table (ticket 07) maps the UG2 ids.
+inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const RumbleUG2Car& car) {
+  RumbleCarSnapshot s = {};
+  s.state             = state;
+  s.speed     = sqrtf(car.velocity[0] * car.velocity[0] + car.velocity[1] * car.velocity[1] + car.velocity[2] * car.velocity[2]);
+  s.gas       = car.gas;
+  s.brake     = car.brake;
+  s.handBrake = car.handBrake;
+  s.rpm       = car.rpm;
+  s.gear      = car.gear - 1;
+  s.nWheels   = 4;
+  for (int i = 0; i < 4; i++) {
+    s.load[i]    = car.load[i];
+    s.surface[i] = -1;
+  }
+  return s;
+}
+
+// One telemetry line's worth: the tick, the globals and the car, or carRead = false when the reader faulted.
+struct RumbleUG2Sample {
+  double           time;    // s, RumbleGetTime()
+  unsigned         frame;   // *0x7FB724
+  int              device;  // the tick's input-device slot
+  RumbleUG2Globals globals;
+  RumbleGameState  state;
+  bool             carRead;
+  RumbleUG2Car     car;
+};
+
+inline const char* RumbleGameStateName(RumbleGameState state) {
+  switch (state) {
+    case kRumbleMenus: return "menus";
+    case kRumblePaused: return "paused";
+    case kRumbleReplay: return "replay";
+    case kRumbleCountdown: return "countdown";
+    case kRumbleDriving: return "driving";
+  }
+  return "?";
+}
+
+// The logger buffers its file and flushes when this says so.
+inline bool RumbleTelemetryFlushDue(double lastFlush, double now) { return now - lastFlush >= 0.5 || now < lastFlush; }
+
+// CSV: one header line, then one line per sampled tick, in this column order.
+inline std::string RumbleTelemetryHeader() {
+  return "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
+         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1";
+}
+
+inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
+  char buf[512];
+  auto global = [](bool has, int value) { return has ? std::to_string(value) : std::string("-"); };
+
+  snprintf(buf, sizeof(buf), "%.3f,%u,%d,%s,%d,", s.time, s.frame, s.device, RumbleGameStateName(s.state),
+           s.globals.flowManager);
+  std::string line = buf;
+  line += global(s.globals.hasGameFlow, s.globals.gameFlow) + ",";
+  line += global(s.globals.hasReplay, s.globals.replay) + ",";
+  line += global(s.globals.hasRaceStage, s.globals.raceStage) + ",";
+
+  // the 20 car columns: blank when the reader faulted
+  if (!s.carRead) return line + std::string(19, ',');
+
+  const RumbleUG2Car& c     = s.car;
+  RumbleCarSnapshot   snap  = RumbleMakeCarSnapshot(s.state, c);
+  snprintf(buf, sizeof(buf),
+           "%d,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%.1f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d", c.driverType,
+           snap.speed, c.speed, c.velocity[0], c.velocity[1], c.velocity[2], c.gear, c.pendingShift ? 1 : 0, c.rpm,
+           c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.surface[0], c.surface[1],
+           c.surfaceFlag[0], c.surfaceFlag[1]);
+  return line + buf;
+}

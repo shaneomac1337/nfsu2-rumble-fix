@@ -17,7 +17,9 @@
 
 #include <stdio.h>
 
+#include "CarReader.h"
 #include "RumbleConfig.h"
+#include "RumbleGame.h"
 #include "RumbleWin.h"
 #include "TickHook.h"
 
@@ -42,15 +44,72 @@ void Log(const std::string& line, bool truncate = false) {
   fclose(f);
 }
 
-// The game-side tick: runs on the game thread before the original 0x406460. Ticket 04 reads the car snapshot here
-// (dedupe the type-2 double call per frame) and later tickets feed it to the detectors and a RumbleDevice.
+// Telemetry = 1: one CSV line per sampled tick in <asi name>_telemetry.csv, buffered and flushed twice a second.
+class TelemetryLog {
+ public:
+  bool Open(const std::string& path) {
+    file_ = fopen(path.c_str(), "w");
+    if (!file_) return false;
+    setvbuf(file_, NULL, _IOFBF, 64 * 1024);
+    fprintf(file_, "%s\n", RumbleTelemetryHeader().c_str());
+    fflush(file_);
+    return true;
+  }
+  void Write(const RumbleUG2Sample& sample) {
+    if (!file_) return;
+    fprintf(file_, "%s\n", RumbleTelemetryLine(sample).c_str());
+    if (RumbleTelemetryFlushDue(lastFlush_, sample.time)) {
+      fflush(file_);
+      lastFlush_ = sample.time;
+    }
+  }
+  void Flush() {
+    if (file_) fflush(file_);
+  }
+
+ private:
+  FILE*  file_      = NULL;
+  double lastFlush_ = 0.0;
+};
+
+TelemetryLog    gTelemetry;
+bool            gTelemetryOn = false;
+RumbleFrameGate gFrameGate;
+bool            gFaultLogged = false;
+
+void LogFaultOnce(const char* what) {
+  if (gFaultLogged) return;
+  gFaultLogged = true;
+  Log(std::string("snapshot skipped: ") + what + " (logged once)");
+}
+
+// The game-side tick: runs on the game thread before the original 0x406460. Samples the player's car once per frame
+// (a driver-type-2 car calls it twice) and logs it with Telemetry = 1.
 void OnTick(void* steering, float input, int device) {
-  (void)steering;
   (void)input;
   if (!gTickSeen) {
     gTickSeen = true;
     Log("first tick: device " + std::to_string(device));
   }
+
+  RumbleUG2Sample sample = {};
+  if (!RumbleReadGlobals(sample.globals, sample.frame)) {
+    LogFaultOnce("game-state globals unreadable");
+    return;
+  }
+  const void* car = RumbleReadPlayerCar(steering);
+  if (!car || !gFrameGate.First(car, sample.frame)) return;
+
+  sample.time    = RumbleGetTime();
+  sample.device  = device;
+  sample.state   = RumbleClassifyGameState(sample.globals);
+  sample.carRead = RumbleReadCar(car, sample.car);
+  if (!sample.carRead) LogFaultOnce("bad car pointer");
+
+  if (gTelemetryOn) gTelemetry.Write(sample);
+
+  // Tickets 06+ plug in here: on sample.carRead, RumbleMakeCarSnapshot(sample.state, sample.car) feeds the UG2
+  // detectors, and the snapshot plus their RumbleEvents go to a RumbleDevice::Tick.
 }
 
 void Init(HMODULE module) {
@@ -68,6 +127,12 @@ void Init(HMODULE module) {
   std::string result;
   gHooked = RumbleInstallTickHook(&OnTick, result);
   Log(config + ", " + result, true);
+
+  if (gHooked && gSettings.telemetry) {
+    std::string path = RumbleTelemetryPathFor(asiPath);
+    gTelemetryOn     = gTelemetry.Open(path);
+    Log((gTelemetryOn ? "telemetry: " : "telemetry: can't open ") + path);
+  }
 }
 
 }  // namespace
@@ -79,6 +144,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
   } else if (reason == DLL_PROCESS_DETACH && gHooked) {
     // don't leave the motors running after the game exits
     RumbleStopAllPads(gBackend, gSettings, true);
+    gTelemetry.Flush();
   }
   return TRUE;
 }

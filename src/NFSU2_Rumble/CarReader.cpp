@@ -1,0 +1,112 @@
+/*
+// clang-format off
+//
+//    MIT License
+//    Rumble: Copyright (c) 2026 Martin Penkava
+//
+// clang-format on
+*/
+
+// Addresses and offsets: troikoss/nfsu2-re @ 1087484 (MIT), https://github.com/troikoss/nfsu2-re
+// (OriginalSymbols.ld, VehicleMover.h, HumanSteeringFeedback.cpp, PauseMenu.h). Checked against speed2.exe v1.2 US in
+// Ghidra; see docs/research/car-snapshot.md for which reads back each one.
+
+#include "CarReader.h"
+
+#include <windows.h>
+
+#include <stdint.h>
+
+namespace {
+
+// globals
+const uintptr_t kFlowManagerState = 0x8654A4;  // GameFlowManager state (int)
+const uintptr_t kGameFlow         = 0x8900D8;  // gameFlow8900D8: pointer, [0] = in-game flow state
+const uintptr_t kReplay           = 0x8650B8;  // replay object pointer, [0] != 0 during playback (candidate)
+const uintptr_t kRaceStatus       = 0x890118;  // raceStatus890118: pointer, [0] = race stage
+const uintptr_t kFrameCounter     = 0x7FB724;  // collisionFrame7FB724, bumped once per main-loop pass
+
+// car (MoverModeOwner)
+const uintptr_t kCarRaceEntry   = 0x18;
+const uintptr_t kCarDriverType  = 0x24;
+const uintptr_t kCarMoverType   = 0x28;  // 1 = human
+const uintptr_t kCarInput       = 0x30;  // input30 (MoverInput)
+const uintptr_t kCarMover       = 0x34;  // mover34: HasPendingShift 0x5ECD70 reads +0x4C, then +0x48
+const uintptr_t kCarVelocity    = 0x70;
+const uintptr_t kCarLoad        = 0x370;
+const uintptr_t kCarSurfaceFlag = 0x390;
+const uintptr_t kCarSurface     = 0x394;
+const uintptr_t kCarSpeed       = 0x42C;
+const uintptr_t kCarGear        = 0x434;
+const uintptr_t kCarRpm         = 0x440;
+
+// input (MoverInput setters 0x5EB910 / 0x5EB900 / 0x5EB8F0)
+const uintptr_t kInputGas       = 0x20C;
+const uintptr_t kInputHandBrake = 0x210;
+const uintptr_t kInputBrake     = 0x214;
+
+template <class T>
+T At(uintptr_t base, uintptr_t offset) {
+  return *(const volatile T*)(base + offset);
+}
+
+// a pointer global's first int; has = false when the pointer is null
+void ReadIndirect(uintptr_t global, bool& has, int& value) {
+  uintptr_t p = At<uintptr_t>(global, 0);
+  has         = p != 0;
+  value       = has ? At<int>(p, 0) : 0;
+}
+
+}  // namespace
+
+bool RumbleReadGlobals(RumbleUG2Globals& globals, unsigned& frame) {
+  __try {
+    globals.flowManager = At<int>(kFlowManagerState, 0);
+    ReadIndirect(kGameFlow, globals.hasGameFlow, globals.gameFlow);
+    ReadIndirect(kReplay, globals.hasReplay, globals.replay);
+    ReadIndirect(kRaceStatus, globals.hasRaceStage, globals.raceStage);
+    frame = At<unsigned>(kFrameCounter, 0);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+  return true;
+}
+
+const void* RumbleReadPlayerCar(const void* steering) {
+  __try {
+    uintptr_t car = At<uintptr_t>((uintptr_t)steering, 0);
+    if (!car || At<int>(car, kCarMoverType) != 1 || At<uintptr_t>(car, kCarRaceEntry) == 0) return NULL;
+    return (const void*)car;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return NULL;
+  }
+}
+
+bool RumbleReadCar(const void* carPtr, RumbleUG2Car& out) {
+  uintptr_t car = (uintptr_t)carPtr;
+  __try {
+    uintptr_t input = At<uintptr_t>(car, kCarInput);
+    uintptr_t mover = At<uintptr_t>(car, kCarMover);
+    if (!input || !mover) return false;
+    uintptr_t shift = At<uintptr_t>(mover, 0x4C);
+    if (!shift) return false;
+
+    out.driverType   = At<int>(car, kCarDriverType);
+    for (int i = 0; i < 3; i++) out.velocity[i] = At<float>(car, kCarVelocity + 4 * i);
+    out.speed        = At<float>(car, kCarSpeed);
+    out.gear         = At<int>(car, kCarGear);
+    out.pendingShift = At<int>(shift, 0x48) != 0;
+    out.rpm          = At<float>(car, kCarRpm);
+    out.gas          = At<float>(input, kInputGas);
+    out.handBrake    = At<float>(input, kInputHandBrake);
+    out.brake        = At<float>(input, kInputBrake);
+    for (int i = 0; i < 4; i++) out.load[i] = At<float>(car, kCarLoad + 4 * i);
+    for (int i = 0; i < 2; i++) {
+      out.surfaceFlag[i] = At<unsigned char>(car, kCarSurfaceFlag + i);
+      out.surface[i]     = At<int>(car, kCarSurface + 4 * i);
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+  return true;
+}

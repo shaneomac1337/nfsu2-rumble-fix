@@ -62,3 +62,9 @@ TEST_CASE("the log is named after the ASI, so a renamed second copy keeps its ow
   CHECK(RumbleLogPathFor("D:\\NFSU2\\scripts\\Rumble2.asi") == "D:\\NFSU2\\scripts\\Rumble2.log");
   CHECK(RumbleLogPathFor("D:\\v1.2\\scripts\\NFSU2_Rumble") == "D:\\v1.2\\scripts\\NFSU2_Rumble.log");
 }
+
+TEST_CASE("the telemetry log sits next to the ASI log, named after the ASI") {
+  CHECK(RumbleTelemetryPathFor("D:\\NFSU2\\scripts\\NFSU2_Rumble.asi") ==
+        "D:\\NFSU2\\scripts\\NFSU2_Rumble_telemetry.csv");
+  CHECK(RumbleTelemetryPathFor("D:\\v1.2\\scripts\\NFSU2_Rumble") == "D:\\v1.2\\scripts\\NFSU2_Rumble_telemetry.csv");
+}

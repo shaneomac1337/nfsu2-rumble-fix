@@ -229,7 +229,7 @@ After those five come the "stop all effects" branches (`0x40692a`), not returns:
 ## 6. For the next tickets
 
 - **Detour:** `0x406460`, 6 stolen bytes `55 8B EC 83 E4 F0`, byte check on `55 8B EC 83 E4 F0 83 EC 24`, `__thiscall`, `RET 8`.
-- **Read once per frame:** de-duplicate the type-2 double call.
+- **Read once per frame:** de-duplicate the type-2 double call. Ticket 04 keys it on the main-loop counter `*0x7FB724`; the car fields and their status are in `car-snapshot.md`.
 - **Gates:** `*0x8654A4 == 6`, `**0x8900D8 == 4`, the replay candidate `**0x8650B8`, and the race stage `**0x890118` (3 = countdown).
 - **Unconfirmed, needs a live session** (x32dbg breakpoint counter on `0x406460`, or a Frida `Interceptor.attach` logging `device`, `**0x8900D8`, `**0x890118`, `*0x8654A4` and `**0x8650B8` per call):
   - the call rate and that it equals the frame rate;

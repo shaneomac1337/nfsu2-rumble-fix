@@ -62,12 +62,14 @@
     <ClCompile Include="RumbleCoreTests.cpp" />
     <ClCompile Include="RumbleHookTests.cpp" />
     <ClCompile Include="RumbleConfigTests.cpp" />
+    <ClCompile Include="RumbleGameTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="doctest.h" />
     <ClInclude Include="..\src\inc\RumbleCore.h" />
     <ClInclude Include="..\src\inc\RumbleHook.h" />
     <ClInclude Include="..\src\inc\RumbleConfig.h" />
+    <ClInclude Include="..\src\inc\RumbleGame.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <!-- run the tests after every build, so a failing test fails the build -->
