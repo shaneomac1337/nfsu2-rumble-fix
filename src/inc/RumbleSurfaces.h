@@ -24,7 +24,7 @@
 // What a surface feels like. The values index RumbleUG2SurfaceWaves, the table handed to RumbleEffects.
 enum RumbleUG2SurfaceClass {
   kSurfaceTarmac,    // roads, and anything not listed: the baseline only
-  kSurfaceKerb,      // rumble strips: a quick run of hits (RumbleDetectKerb)
+  kSurfaceKerb,      // striped kerbs: a quick run of hits (RumbleDetectKerb)
   kSurfacePavement,  // a knock going up or down the kerb, then smooth
   kSurfaceOffroad,   // dirt, gravel, grass
   kSurfaceRough,     // cobbles, stairs, wood planks, metal grates

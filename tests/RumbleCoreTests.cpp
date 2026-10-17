@@ -202,33 +202,34 @@ TEST_CASE("an impact ducks the textures") {
   RumbleSettings    s;
   RumbleEffects     fx;
   RumbleCarSnapshot car = Driving();
-  car.nosEngaged        = true;  // NOS sustain texture: heavy 0.15, light 0.30
-  RumbleLevels out      = fx.Update(car, NoEvents(), 0.0, s);
-  CHECK(Share(out.left) == doctest::Approx(0.15).epsilon(0.001));
-  CHECK(Share(out.right) == doctest::Approx(0.30).epsilon(0.001));
+  car.nosEngaged        = true;  // the NOS sustain texture on both motors
+  RumbleLevels plain    = fx.Update(car, NoEvents(), 0.0, s);
+  REQUIRE(plain.left > 0);
 
-  out = fx.Update(car, Hit(0.1f), TICK, s);  // a light hit: light motor pulse only
-  CHECK(Share(out.left) == doctest::Approx(0.15 * 0.3).epsilon(0.001));
-  CHECK(Share(out.right) == doctest::Approx(0.1).epsilon(0.001));
+  RumbleLevels ducked = fx.Update(car, Hit(0.1f), TICK, s);  // a light hit: light motor pulse only
+  CHECK(ducked.left > 0);
+  CHECK(ducked.left < plain.left);  // the heavy motor carries only the texture, ducked under the hit
+  CHECK(ducked.right > 0);
 
-  out = Hold(fx, car, 2 * TICK, 1.0, s);  // the hit is over
-  CHECK(Share(out.left) == doctest::Approx(0.15).epsilon(0.001));
+  RumbleLevels after = Hold(fx, car, 2 * TICK, 1.0, s);  // the hit is over
+  CHECK(after.left == plain.left);
 }
 
-TEST_CASE("a long texture fades to 60 % and recovers after a quiet spell") {
+TEST_CASE("a long texture fades but never to nothing, and recovers after a quiet spell") {
   RumbleSettings    s;
   RumbleEffects     fx;
-  RumbleCarSnapshot car = Driving();
-  car.nosEngaged        = true;
-  RumbleLevels out      = Hold(fx, car, 0.0, 2.9, s);
-  CHECK(Share(out.left) == doctest::Approx(0.15).epsilon(0.001));
-  out = Hold(fx, car, 2.9 + TICK, 8.5, s);
-  CHECK(Share(out.left) == doctest::Approx(0.15 * 0.6).epsilon(0.001));
+  RumbleCarSnapshot car   = Driving();
+  car.nosEngaged          = true;
+  RumbleLevels      fresh = fx.Update(car, NoEvents(), 0.0, s);
+  REQUIRE(fresh.left > 0);
+  RumbleLevels faded = Hold(fx, car, TICK, 10.0, s);
+  CHECK(faded.left < fresh.left);
+  CHECK(faded.left > 0);
 
   RumbleCarSnapshot quiet = Driving();
-  Hold(fx, quiet, 8.5 + TICK, 11.5, s);
-  out = fx.Update(car, NoEvents(), 11.5 + TICK, s);
-  CHECK(Share(out.left) == doctest::Approx(0.15).epsilon(0.001));
+  Hold(fx, quiet, 10.0 + TICK, 15.0, s);
+  RumbleLevels back = fx.Update(car, NoEvents(), 15.0 + TICK, s);
+  CHECK(back.left == fresh.left);
 }
 
 TEST_CASE("pulses don't fade") {

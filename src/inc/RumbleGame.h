@@ -32,14 +32,16 @@ struct RumbleUG2Globals {
   bool hasReplay;
   int  replay;  // **0x8650B8: != 0 during replay playback (candidate)
   bool hasRaceStage;
-  int  raceStage;  // **0x890118: 1 FLYBY, 2 PRERACE, 3 COUNTDOWN, 4 RACING
+  int  raceStage;  // **0x890118: 1 FLYBY, 2 PRERACE (both the intro), 3 COUNTDOWN, 4 RACING
 };
 
 inline RumbleGameState RumbleClassifyGameState(const RumbleUG2Globals& g) {
   if (g.flowManager != 6) return kRumbleMenus;
   if (!g.hasGameFlow || g.gameFlow != 4) return kRumblePaused;
   if (g.hasReplay && g.replay != 0) return kRumbleReplay;
-  if (g.hasRaceStage && g.raceStage >= 1 && g.raceStage <= 3) return kRumbleCountdown;
+  // the GC rumbles nowhere in the fly-by and pre-race intro, and only the engine in the countdown (gc-rumble.md §5.2)
+  if (g.hasRaceStage && (g.raceStage == 1 || g.raceStage == 2)) return kRumbleIntro;
+  if (g.hasRaceStage && g.raceStage == 3) return kRumbleCountdown;
   return kRumbleDriving;
 }
 
@@ -99,6 +101,16 @@ struct RumbleUG2Car {
   float shiftBonus;  // GetShiftBonus 0x5ECEA0: drivetrain+0x68; 1 / 0.85 Perfect, 0.5 Good, 0 Short, -1 Over Rev
   bool  gearGrind;   // IsGrindingGears 0x5ECE20: drivetrain+0x5C > 0, the HUD's "Missed Shift!"
 };
+
+const int RUMBLE_UG2_DRIVER_HUMAN = 1;  // car+0x24: the player drives the car with their own input
+
+// Only the human driver type rumbles. In type 2 an AI driver wraps the human input and drives the car itself
+// (the player update switches to it on player state 3, which looks like the autopilot after the finish line;
+// docs/research/pc-tick-hook.md §3.3), so a state that would play becomes kRumbleAutopilot, which is silent.
+inline RumbleGameState RumbleClassifyDriver(RumbleGameState state, const RumbleUG2Car& car) {
+  if (RumbleIsAudible(state) && car.driverType != RUMBLE_UG2_DRIVER_HUMAN) return kRumbleAutopilot;
+  return state;
+}
 
 // StartNitrous 0x59FAF0 sets the start tick, FinishNitrous 0x592500 clears it; troikoss's IsTickSet
 inline bool RumbleUG2NosEngaged(const RumbleUG2Car& car) { return car.nosStart != 0 && car.nosStart != 0x7FFFFFFF; }
@@ -168,6 +180,8 @@ inline const char* RumbleGameStateName(RumbleGameState state) {
     case kRumbleMenus: return "menus";
     case kRumblePaused: return "paused";
     case kRumbleReplay: return "replay";
+    case kRumbleIntro: return "intro";
+    case kRumbleAutopilot: return "autopilot";
     case kRumbleCountdown: return "countdown";
     case kRumbleDriving: return "driving";
   }

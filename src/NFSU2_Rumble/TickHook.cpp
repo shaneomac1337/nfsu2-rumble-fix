@@ -7,12 +7,11 @@
 // clang-format on
 */
 
-#include <injector/injector.hpp>
-
-#include <string.h>
-
-#include "RumbleHook.h"
 #include "TickHook.h"
+
+#include <windows.h>
+
+#include "PrologueHook.h"
 
 namespace {
 
@@ -23,6 +22,9 @@ typedef void(__thiscall* TickFn)(void* steering, float input, int device);
 TickFn            gOriginal = NULL;
 RumbleTickHandler gHandler  = NULL;
 
+// The outer guard: a fault anywhere in the handler must not break the game. The handler keeps its own guards around
+// its memory reads and its locked work (dllmain.cpp), so gLock is released and the pads stopped before this one sees a
+// fault; reaching it can at worst leak the handler's C++ objects (no /EHa).
 void CallHandlerSafely(void* steering, float input, int device) {
   __try {
     gHandler(steering, input, device);
@@ -37,52 +39,18 @@ void __fastcall TickDetour(void* steering, void* /*edx*/, float input, int devic
   gOriginal(steering, input, device);
 }
 
-// copies up to count bytes from addr; returns how many were readable
-size_t ReadCode(uint32_t addr, unsigned char* out, size_t count) {
-  MEMORY_BASIC_INFORMATION info;
-  if (!VirtualQuery((const void*)addr, &info, sizeof(info)) || info.State != MEM_COMMIT) return 0;
-  if (info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return 0;
-  size_t inRegion = (size_t)((uintptr_t)info.BaseAddress + info.RegionSize - addr);
-  if (count > inRegion) count = inRegion;
-  __try {
-    memcpy(out, (const void*)addr, count);
-  } __except (EXCEPTION_EXECUTE_HANDLER) {
-    return 0;
-  }
-  return count;
-}
-
 }  // namespace
 
 bool RumbleInstallTickHook(RumbleTickHandler handler, std::string& logLine) {
-  unsigned char code[RUMBLE_TICK_CHECK_BYTES];
-  size_t        got = ReadCode(RUMBLE_TICK_ADDR, code, sizeof(code));
-  logLine           = RumbleDescribeTickPrologue(code, got);
-  if (RumbleCheckTickPrologue(code, got) != kPrologueMatch) return false;
-
-  unsigned char* tramp =
-      (unsigned char*)VirtualAlloc(NULL, RUMBLE_TICK_TRAMPOLINE_BYTES, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-  if (!tramp) {
-    logLine = "not hooked: no memory for the trampoline";
-    return false;
+  gHandler           = handler;  // the detour can't run before the jump is written
+  RumbleHookResult r = RumbleInstallPrologueHook(kRumbleTickHook, (const void*)&TickDetour, (void**)&gOriginal);
+  logLine            = RumbleDescribeTickPrologue(r.code, r.got);
+  switch (r.status) {
+    case kHookInstalled: logLine = "hooked: " + logLine; return true;
+    case kHookNoMemory: logLine = "not hooked: no memory for the trampoline"; break;
+    case kHookNotExecutable: logLine = "not hooked: could not make the trampoline executable"; break;
+    case kHookWrongCode: break;
   }
-  RumbleBuildTickTrampoline((uint32_t)(uintptr_t)tramp, tramp);
-  DWORD oldProtect;
-  if (!VirtualProtect(tramp, RUMBLE_TICK_TRAMPOLINE_BYTES, PAGE_EXECUTE_READ, &oldProtect)) {
-    VirtualFree(tramp, 0, MEM_RELEASE);
-    logLine = "not hooked: could not make the trampoline executable";
-    return false;
-  }
-  FlushInstructionCache(GetCurrentProcess(), tramp, RUMBLE_TICK_TRAMPOLINE_BYTES);
-
-  gHandler  = handler;
-  gOriginal = (TickFn)(void*)tramp;
-
-  unsigned char patch[RUMBLE_TICK_STOLEN_BYTES];
-  RumbleBuildTickPatch((uint32_t)(uintptr_t)&TickDetour, patch);
-  injector::WriteMemoryRaw(RUMBLE_TICK_ADDR, patch, sizeof(patch), true);
-  FlushInstructionCache(GetCurrentProcess(), (void*)RUMBLE_TICK_ADDR, sizeof(patch));
-
-  logLine = "hooked: " + logLine;
-  return true;
+  gHandler = NULL;
+  return false;
 }

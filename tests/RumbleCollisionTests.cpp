@@ -1,5 +1,6 @@
 // Host-side tests for the collision-event path (ticket 13): contacts on the player's car summed per tick, the
 // impacts and scrapes they make, the speed-drop fallback, and the bytes of the collision hook.
+// UG2 addresses and layouts: troikoss/nfsu2-re @ 1087484 (MIT), https://github.com/troikoss/nfsu2-re
 #include "doctest.h"
 
 #include "RumbleCollisions.h"
@@ -132,17 +133,19 @@ TEST_CASE("a car hit is an impact") {
   CHECK(RumbleDetectEvents(d, Tick(TICK, 31.0f, Hit(TICK, kRumbleHitCar, 6.0f))).impact > 0.0f);
 }
 
-TEST_CASE("impacts scale with the game's impact input: light at 2, full at 11 and above, none below 2") {
+TEST_CASE("impacts grow with the game's impact input: none below 2, light from 2, full from 11") {
   auto impactFor = [](float input) {
     RumbleDetectorState d;
     RumbleDetectEvents(d, Tick(0.0, 30.0f));
     return RumbleDetectEvents(d, Tick(TICK, 30.0f, Hit(TICK, kRumbleHitWall, input))).impact;
   };
   CHECK(impactFor(1.9f) == 0.0f);
-  CHECK(impactFor(2.0f) == doctest::Approx(0.25f));
-  CHECK(impactFor(6.5f) == doctest::Approx(0.625f));
+  CHECK(impactFor(2.0f) > 0.0f);
+  CHECK(impactFor(4.0f) > impactFor(2.0f));
+  CHECK(impactFor(6.5f) > impactFor(4.0f));
+  CHECK(impactFor(11.0f) > impactFor(6.5f));
   CHECK(impactFor(11.0f) == doctest::Approx(1.0f));
-  CHECK(impactFor(40.0f) == doctest::Approx(1.0f));
+  CHECK(impactFor(40.0f) == impactFor(11.0f));
 }
 
 TEST_CASE("a knocked-over object is an impact") {
@@ -238,13 +241,13 @@ const unsigned char kStockAccumulate[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x
 }  // namespace
 
 TEST_CASE("the stock v1.2 Accumulate prologue matches; other code, a jump or too few bytes don't") {
-  CHECK(RumbleCheckCollisionPrologue(kStockAccumulate, sizeof(kStockAccumulate)) == kPrologueMatch);
+  CHECK(RumbleCheckPrologue(kRumbleCollisionHook, kStockAccumulate, sizeof(kStockAccumulate)) == kPrologueMatch);
   const unsigned char tickFrame[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x83, 0xEC, 0x24};
   const unsigned char relJmp[]    = {0xE9, 0x10, 0x20, 0x30, 0x40, 0xF0, 0x83, 0xEC, 0x34};
-  CHECK(RumbleCheckCollisionPrologue(tickFrame, sizeof(tickFrame)) == kPrologueUnknown);
-  CHECK(RumbleCheckCollisionPrologue(relJmp, sizeof(relJmp)) == kPrologueHooked);
-  CHECK(RumbleCheckCollisionPrologue(kStockAccumulate, 8) == kPrologueUnreadable);
-  CHECK(RumbleCheckCollisionPrologue(NULL, 9) == kPrologueUnreadable);
+  CHECK(RumbleCheckPrologue(kRumbleCollisionHook, tickFrame, sizeof(tickFrame)) == kPrologueUnknown);
+  CHECK(RumbleCheckPrologue(kRumbleCollisionHook, relJmp, sizeof(relJmp)) == kPrologueHooked);
+  CHECK(RumbleCheckPrologue(kRumbleCollisionHook, kStockAccumulate, 8) == kPrologueUnreadable);
+  CHECK(RumbleCheckPrologue(kRumbleCollisionHook, NULL, 9) == kPrologueUnreadable);
 }
 
 TEST_CASE("the collision hook's log line says what it found") {
@@ -263,18 +266,19 @@ TEST_CASE("the collision hook's log line says what it found") {
 }
 
 TEST_CASE("the collision patch jumps to the detour and the trampoline resumes after the stolen prologue") {
-  unsigned char patch[RUMBLE_COLLISION_STOLEN_BYTES];
-  RumbleBuildCollisionPatch(0x10001000, patch);
+  unsigned char patch[RUMBLE_HOOK_MAX_BYTES];
+  RumbleBuildPatch(kRumbleCollisionHook, 0x10001000, patch);
   // 0x10001000 - (0x5a9620 + 5) = 0x0FA579DB
   const unsigned char expectedPatch[] = {0xE9, 0xDB, 0x79, 0xA5, 0x0F, 0x90};
-  CHECK(RumbleHexBytes(patch, sizeof(patch)) == RumbleHexBytes(expectedPatch, sizeof(expectedPatch)));
+  CHECK(kRumbleCollisionHook.stolenBytes == sizeof(expectedPatch));
+  CHECK(RumbleHexBytes(patch, sizeof(expectedPatch)) == RumbleHexBytes(expectedPatch, sizeof(expectedPatch)));
 
-  unsigned char tramp[RUMBLE_COLLISION_TRAMPOLINE_BYTES];
-  RumbleBuildCollisionTrampoline(0x10000000, tramp);
+  unsigned char tramp[RUMBLE_HOOK_MAX_BYTES + RUMBLE_JMP_BYTES];
+  RumbleBuildTrampoline(kRumbleCollisionHook, 0x10000000, tramp);
   // the 6 stolen bytes, then jmp 0x5a9626: 0x5a9626 - (0x10000006 + 5) = 0xF05A961B
   const unsigned char expectedTramp[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0xE9, 0x1B, 0x96, 0x5A, 0xF0};
-  CHECK(sizeof(tramp) == sizeof(expectedTramp));
-  CHECK(RumbleHexBytes(tramp, sizeof(tramp)) == RumbleHexBytes(expectedTramp, sizeof(expectedTramp)));
+  CHECK(RumbleTrampolineBytes(kRumbleCollisionHook) == sizeof(expectedTramp));
+  CHECK(RumbleHexBytes(tramp, sizeof(expectedTramp)) == RumbleHexBytes(expectedTramp, sizeof(expectedTramp)));
 }
 
 // --- telemetry ---

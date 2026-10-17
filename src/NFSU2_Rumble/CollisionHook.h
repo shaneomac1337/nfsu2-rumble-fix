@@ -18,8 +18,9 @@
 #include "RumbleCollisions.h"
 
 // Called on the game thread for every impulse the collision response applies, before the original runs. event: the
-// CollisionEvent*; impulse: its 3 floats; slideSpeed: the sliding speed at the contact. A fault inside it is
-// swallowed and the original still runs.
+// CollisionEvent*; impulse: its 3 floats; slideSpeed: the sliding speed at the contact. The handler reads game memory
+// only through RumbleReadContact, which guards itself; the detour adds an outer guard, so any other fault is swallowed
+// too, and the original always runs after it.
 typedef void (*RumbleCollisionHandler)(void* event, const float* impulse, float slideSpeed);
 
 // Checks the bytes at 0x5a9620 and installs the detour only if they are the stock v1.2 prologue. Returns whether it

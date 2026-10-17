@@ -17,6 +17,8 @@
 
 #include <stdint.h>
 
+#include "GameMemory.h"
+
 namespace {
 
 // globals
@@ -33,14 +35,12 @@ const uintptr_t kDriveShiftBonus  = 0x68;      // drivetrain: shift bonus, GetSh
 
 // car (MoverModeOwner)
 const uintptr_t kCarRaceEntry   = 0x18;
-const uintptr_t kCarTuning      = 0x20;  // physics/tuning info; +0x1F8 = the rev gauge's full scale (HUD 0x4C68D0)
 const uintptr_t kCarDriverType  = 0x24;
 const uintptr_t kCarMoverType   = 0x28;  // 1 = human
 const uintptr_t kCarInput       = 0x30;  // input30 (MoverInput)
-const uintptr_t kCarMover       = 0x34;  // mover34: HasPendingShift 0x5ECD70 reads +0x4C, then +0x48
+const uintptr_t kCarMover       = 0x34;  // mover34
 const uintptr_t kCarVelocity    = 0x70;
 const uintptr_t kCarLoad        = 0x370;
-const uintptr_t kCarSurfaceFlag = 0x390;
 const uintptr_t kCarSurface     = 0x394;
 const uintptr_t kCarSpeed       = 0x42C;
 const uintptr_t kCarGear        = 0x434;
@@ -49,35 +49,34 @@ const uintptr_t kCarRpm         = 0x440;
 const uintptr_t kCarNosLeft  = 0x40 + 0x41C;  // capacity left, ticks
 const uintptr_t kCarNosStart = 0x40 + 0x420;  // start tick of the burn, 0 / 0x7FFFFFFF = not burning
 // tyres (ticket 10): the car's DrivetrainAuxiliary copy (car+0x40) of each wheel, written by the mover export 0x5A5540
-const uintptr_t kCarWheelGround = 0x390;  // 4 bytes, wheel+0x11C
+const uintptr_t kCarWheelGround = 0x390;  // 4 bytes, wheel+0x11C; the FF's two surface flags are wheels 0-1
 const uintptr_t kCarWheelSlip   = 0x3B4;  // 4 x {slip wheel+0x100, skid wheel+0x104}, stride 8
+
+// mover34 (HasPendingShift 0x5ECD70 reads +0x4C, then +0x48)
+const uintptr_t kMoverDrivetrain   = 0x4C;  // the drivetrain
+const uintptr_t kDrivePendingShift = 0x48;  // != 0 while a shift is pending
 
 // input (MoverInput setters 0x5EB910 / 0x5EB900 / 0x5EB8F0)
 const uintptr_t kInputGas       = 0x20C;
 const uintptr_t kInputHandBrake = 0x210;
 const uintptr_t kInputBrake     = 0x214;
 
-template <class T>
-T At(uintptr_t base, uintptr_t offset) {
-  return *(const volatile T*)(base + offset);
-}
-
 // a pointer global's first int; has = false when the pointer is null
 void ReadIndirect(uintptr_t global, bool& has, int& value) {
-  uintptr_t p = At<uintptr_t>(global, 0);
+  uintptr_t p = RumbleAt<uintptr_t>(global, 0);
   has         = p != 0;
-  value       = has ? At<int>(p, 0) : 0;
+  value       = has ? RumbleAt<int>(p, 0) : 0;
 }
 
 }  // namespace
 
 bool RumbleReadGlobals(RumbleUG2Globals& globals, unsigned& frame) {
   __try {
-    globals.flowManager = At<int>(kFlowManagerState, 0);
+    globals.flowManager = RumbleAt<int>(kFlowManagerState, 0);
     ReadIndirect(kGameFlow, globals.hasGameFlow, globals.gameFlow);
     ReadIndirect(kReplay, globals.hasReplay, globals.replay);
     ReadIndirect(kRaceStatus, globals.hasRaceStage, globals.raceStage);
-    frame = At<unsigned>(kFrameCounter, 0);
+    frame = RumbleAt<unsigned>(kFrameCounter, 0);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return false;
   }
@@ -86,8 +85,8 @@ bool RumbleReadGlobals(RumbleUG2Globals& globals, unsigned& frame) {
 
 const void* RumbleReadPlayerCar(const void* steering) {
   __try {
-    uintptr_t car = At<uintptr_t>((uintptr_t)steering, 0);
-    if (!car || At<int>(car, kCarMoverType) != 1 || At<uintptr_t>(car, kCarRaceEntry) == 0) return NULL;
+    uintptr_t car = RumbleAt<uintptr_t>((uintptr_t)steering, 0);
+    if (!car || RumbleAt<int>(car, kCarMoverType) != 1 || RumbleAt<uintptr_t>(car, kCarRaceEntry) == 0) return NULL;
     return (const void*)car;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return NULL;
@@ -97,39 +96,39 @@ const void* RumbleReadPlayerCar(const void* steering) {
 bool RumbleReadCar(const void* carPtr, RumbleUG2Car& out) {
   uintptr_t car = (uintptr_t)carPtr;
   __try {
-    uintptr_t input = At<uintptr_t>(car, kCarInput);
-    uintptr_t mover = At<uintptr_t>(car, kCarMover);
+    uintptr_t input = RumbleAt<uintptr_t>(car, kCarInput);
+    uintptr_t mover = RumbleAt<uintptr_t>(car, kCarMover);
     if (!input || !mover) return false;
-    uintptr_t shift = At<uintptr_t>(mover, 0x4C);
+    uintptr_t shift = RumbleAt<uintptr_t>(mover, kMoverDrivetrain);
     if (!shift) return false;
 
-    out.driverType   = At<int>(car, kCarDriverType);
-    for (int i = 0; i < 3; i++) out.velocity[i] = At<float>(car, kCarVelocity + 4 * i);
-    out.speed        = At<float>(car, kCarSpeed);
-    out.gear         = At<int>(car, kCarGear);
-    out.pendingShift = At<int>(shift, 0x48) != 0;
-    out.rpm          = At<float>(car, kCarRpm);
-    uintptr_t tuning = At<uintptr_t>(car, kCarTuning);
-    out.maxRpm       = tuning ? At<float>(tuning, 0x1F8) : 0.0f;
-    out.gas          = At<float>(input, kInputGas);
-    out.handBrake    = At<float>(input, kInputHandBrake);
-    out.brake        = At<float>(input, kInputBrake);
-    for (int i = 0; i < 4; i++) out.load[i] = At<float>(car, kCarLoad + 4 * i);
+    out.driverType   = RumbleAt<int>(car, kCarDriverType);
+    for (int i = 0; i < 3; i++) out.velocity[i] = RumbleAt<float>(car, kCarVelocity + 4 * i);
+    out.speed        = RumbleAt<float>(car, kCarSpeed);
+    out.gear         = RumbleAt<int>(car, kCarGear);
+    out.pendingShift = RumbleAt<int>(shift, kDrivePendingShift) != 0;
+    out.rpm          = RumbleAt<float>(car, kCarRpm);
+    uintptr_t tuning = RumbleAt<uintptr_t>(car, kCarTuning);
+    out.maxRpm       = tuning ? RumbleAt<float>(tuning, kTuningMaxRpm) : 0.0f;
+    out.gas          = RumbleAt<float>(input, kInputGas);
+    out.handBrake    = RumbleAt<float>(input, kInputHandBrake);
+    out.brake        = RumbleAt<float>(input, kInputBrake);
+    for (int i = 0; i < 4; i++) out.load[i] = RumbleAt<float>(car, kCarLoad + 4 * i);
     for (int i = 0; i < 2; i++) {
-      out.surfaceFlag[i] = At<unsigned char>(car, kCarSurfaceFlag + i);
-      out.surface[i]     = At<int>(car, kCarSurface + 4 * i);
+      out.surfaceFlag[i] = RumbleAt<unsigned char>(car, kCarWheelGround + i);
+      out.surface[i]     = RumbleAt<int>(car, kCarSurface + 4 * i);
     }
-    out.nosStart = At<int>(car, kCarNosStart);
-    out.nosLeft  = At<int>(car, kCarNosLeft);
+    out.nosStart = RumbleAt<int>(car, kCarNosStart);
+    out.nosLeft  = RumbleAt<int>(car, kCarNosLeft);
     for (int i = 0; i < 4; i++) {
-      out.ground[i] = At<unsigned char>(car, kCarWheelGround + i);
-      out.slip[i]   = At<float>(car, kCarWheelSlip + 8 * i);
-      out.skid[i]   = At<float>(car, kCarWheelSlip + 8 * i + 4);
+      out.ground[i] = RumbleAt<unsigned char>(car, kCarWheelGround + i);
+      out.slip[i]   = RumbleAt<float>(car, kCarWheelSlip + 8 * i);
+      out.skid[i]   = RumbleAt<float>(car, kCarWheelSlip + 8 * i + 4);
     }
-    // the drivetrain is `shift` (*(car+0x34)+0x4C); car+0x28 == 1 is already checked by RumbleReadPlayerCar
-    out.dragRace   = At<char>(kDragFlag, 0) != 0 || At<int>(kDragFlag2, 0) != 0;
-    out.shiftBonus = At<float>(shift, kDriveShiftBonus);
-    out.gearGrind  = At<float>(shift, kDriveShiftGrind) > 0.0f;
+    // the drivetrain is `shift` (*(car+0x34)+kMoverDrivetrain); car+0x28 == 1 is already checked by RumbleReadPlayerCar
+    out.dragRace   = RumbleAt<char>(kDragFlag, 0) != 0 || RumbleAt<int>(kDragFlag2, 0) != 0;
+    out.shiftBonus = RumbleAt<float>(shift, kDriveShiftBonus);
+    out.gearGrind  = RumbleAt<float>(shift, kDriveShiftGrind) > 0.0f;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return false;
   }

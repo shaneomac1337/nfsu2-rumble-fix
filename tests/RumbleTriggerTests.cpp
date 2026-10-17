@@ -337,3 +337,17 @@ TEST_CASE("Stop and stop-all silence the triggers") {
     CHECK(pads.triggerCalls > 2);
   }
 }
+
+TEST_CASE("stop-all from DLL detach zeroes the XInput motors of a pad played through the trigger backend") {
+  RumbleSettings s;
+  XboxPads       pads;
+  RumblePlayer   player(pads);
+  LockUp(player, pads, s);
+  REQUIRE_FALSE(pads.BackendSilent());
+  pads.left = pads.right = -1;  // forget what XInput last got
+  int calls              = pads.triggerCalls;
+  RumbleStopAllPads(pads, s, true);
+  CHECK(pads.left == 0);
+  CHECK(pads.right == 0);
+  CHECK(pads.triggerCalls == calls);  // no Windows.Gaming.Input under the loader lock
+}

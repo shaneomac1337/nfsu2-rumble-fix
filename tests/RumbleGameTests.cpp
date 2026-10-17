@@ -1,6 +1,7 @@
 // Host-side tests for the UG2 game layer's pure decisions: which game state the raw globals mean, which tick of a
 // frame gets the snapshot, how the raw car maps into the core's car snapshot, and what the telemetry log says. No game
 // memory: the tests fill the raw structs the reader would.
+// UG2 addresses and offsets: troikoss/nfsu2-re @ 1087484 (MIT), https://github.com/troikoss/nfsu2-re
 #include "doctest.h"
 
 #include "RumbleGame.h"
@@ -47,12 +48,27 @@ TEST_CASE("live game flow with a replay frame playing is replay") {
   CHECK(RumbleClassifyGameState(g) == kRumbleDriving);
 }
 
-TEST_CASE("the flyby, pre-race and countdown stages are countdown") {
+TEST_CASE("the fly-by and pre-race stages are the intro, only the countdown stage is countdown") {
   RumbleUG2Globals g = Racing();
-  for (int stage = 1; stage <= 3; stage++) {
-    g.raceStage = stage;
-    CHECK(RumbleClassifyGameState(g) == kRumbleCountdown);
-  }
+  g.raceStage        = 1;  // FLYBY
+  CHECK(RumbleClassifyGameState(g) == kRumbleIntro);
+  g.raceStage = 2;  // PRERACE
+  CHECK(RumbleClassifyGameState(g) == kRumbleIntro);
+  g.raceStage = 3;  // COUNTDOWN
+  CHECK(RumbleClassifyGameState(g) == kRumbleCountdown);
+}
+
+TEST_CASE("a car the player isn't driving (driver type 2, the AI wrapping the human input) is autopilot") {
+  RumbleUG2Car human = {}, autopilot = {};
+  human.driverType     = 1;
+  autopilot.driverType = 2;
+  CHECK(RumbleClassifyDriver(kRumbleDriving, human) == kRumbleDriving);
+  CHECK(RumbleClassifyDriver(kRumbleCountdown, human) == kRumbleCountdown);
+  CHECK(RumbleClassifyDriver(kRumbleDriving, autopilot) == kRumbleAutopilot);
+  CHECK(RumbleClassifyDriver(kRumbleCountdown, autopilot) == kRumbleAutopilot);
+  // a state that is already silent keeps its name
+  CHECK(RumbleClassifyDriver(kRumblePaused, autopilot) == kRumblePaused);
+  CHECK(RumbleClassifyDriver(kRumbleReplay, autopilot) == kRumbleReplay);
 }
 
 TEST_CASE("any other race stage, or none at all, is driving, so free roam drives") {
@@ -258,9 +274,10 @@ TEST_CASE("a telemetry line shows whether NOS is burning, with its raw start tic
 
 TEST_CASE("each game state has its own name in the log") {
   RumbleUG2Sample s        = RacingSample();
-  const char*     names[]  = {"menus", "paused", "replay", "countdown", "driving"};
-  RumbleGameState states[] = {kRumbleMenus, kRumblePaused, kRumbleReplay, kRumbleCountdown, kRumbleDriving};
-  for (int i = 0; i < 5; i++) {
+  const char*     names[]  = {"menus", "paused", "replay", "intro", "autopilot", "countdown", "driving"};
+  RumbleGameState states[] = {kRumbleMenus,     kRumblePaused,    kRumbleReplay, kRumbleIntro,
+                              kRumbleAutopilot, kRumbleCountdown, kRumbleDriving};
+  for (int i = 0; i < 7; i++) {
     s.state          = states[i];
     std::string line = RumbleTelemetryLine(s);
     CHECK(line.find(std::string(",") + names[i] + ",") != std::string::npos);

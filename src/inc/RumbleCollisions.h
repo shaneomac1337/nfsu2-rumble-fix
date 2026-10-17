@@ -108,50 +108,23 @@ inline void RumbleAddContact(RumbleCollisionFrame& f, const RumbleContactReading
 //
 // CollisionEvent::Accumulate(bVector3* point, bVector3* impulse, float slideSpeed), __thiscall, RET 0xC. Called only
 // from the contact resolver 0x5af0e0 (0x5af77a); nothing else jumps into its first 16 bytes and no pointer to it is
-// stored. Its prologue has the same shape as the tick's, so the patch works the same way: the first three
+// stored. Its prologue has the same shape as the tick's, so it is the same kind of RumblePrologueHook: the first three
 // instructions (push ebp / mov ebp,esp / and esp,-16; 6 bytes, none IP-relative) move to the trampoline, which
 // resumes at 0x5a9626 (sub esp,0x34). The function addresses its arguments through ebp and leaves through
 // mov esp,ebp / pop ebp / ret 0xC.
 
-const uint32_t      RUMBLE_COLLISION_ADDR                = 0x5a9620;
-const unsigned char kRumbleCollisionPrologue[]           = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x83, 0xEC, 0x34};
-const size_t        RUMBLE_COLLISION_CHECK_BYTES         = sizeof(kRumbleCollisionPrologue);
-const size_t        RUMBLE_COLLISION_STOLEN_BYTES        = 6;
-const uint32_t      RUMBLE_COLLISION_RESUME_ADDR         = RUMBLE_COLLISION_ADDR + RUMBLE_COLLISION_STOLEN_BYTES;
-const size_t        RUMBLE_COLLISION_TRAMPOLINE_BYTES    = RUMBLE_COLLISION_STOLEN_BYTES + 5;
-
-inline RumblePrologueCheck RumbleCheckCollisionPrologue(const unsigned char* bytes, size_t count) {
-  if (!bytes || count < RUMBLE_COLLISION_CHECK_BYTES) return kPrologueUnreadable;
-  bool match = true;
-  for (size_t i = 0; i < RUMBLE_COLLISION_CHECK_BYTES; i++) match = match && bytes[i] == kRumbleCollisionPrologue[i];
-  if (match) return kPrologueMatch;
-  if (bytes[0] == 0xE9 || bytes[0] == 0xEB) return kPrologueHooked;
-  if (bytes[0] == 0xFF && bytes[1] == 0x25) return kPrologueHooked;
-  if (bytes[0] == 0x68 && bytes[5] == 0xC3) return kPrologueHooked;
-  return kPrologueUnknown;
-}
+const unsigned char      kRumbleCollisionPrologue[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x83, 0xEC, 0x34};
+const RumblePrologueHook kRumbleCollisionHook = {0x5a9620, kRumbleCollisionPrologue, sizeof(kRumbleCollisionPrologue), 6};
 
 // the one log line the collision hook writes; when it doesn't hook, impacts keep the speed-drop rule
 inline std::string RumbleDescribeCollisionPrologue(const unsigned char* bytes, size_t count) {
   const std::string   head     = "collision events: ";
   const std::string   fallback = "; impacts use the speed-drop rule";
-  RumblePrologueCheck check    = RumbleCheckCollisionPrologue(bytes, count);
+  RumblePrologueCheck check    = RumbleCheckPrologue(kRumbleCollisionHook, bytes, count);
   if (check == kPrologueMatch) return head + "0x5a9620 matches speed2.exe v1.2 US";
   if (check == kPrologueUnreadable) return head + "not hooked, 0x5a9620 is not readable" + fallback;
 
-  std::string found = " (found " + RumbleHexBytes(bytes, RUMBLE_COLLISION_CHECK_BYTES) + ", expected " +
-                      RumbleHexBytes(kRumbleCollisionPrologue, RUMBLE_COLLISION_CHECK_BYTES) + ")";
+  std::string found = RumbleDescribeMismatch(kRumbleCollisionHook, bytes);
   if (check == kPrologueHooked) return head + "not hooked, 0x5a9620 is already patched by another mod" + found + fallback;
   return head + "not hooked, unknown code at 0x5a9620" + found + fallback;
-}
-
-inline void RumbleBuildCollisionPatch(uint32_t detourAddr, unsigned char out[RUMBLE_COLLISION_STOLEN_BYTES]) {
-  RumbleWriteJmp(out, RUMBLE_COLLISION_ADDR, detourAddr);
-  for (size_t i = 5; i < RUMBLE_COLLISION_STOLEN_BYTES; i++) out[i] = 0x90;
-}
-
-inline void RumbleBuildCollisionTrampoline(uint32_t trampolineAddr, unsigned char out[RUMBLE_COLLISION_TRAMPOLINE_BYTES]) {
-  for (size_t i = 0; i < RUMBLE_COLLISION_STOLEN_BYTES; i++) out[i] = kRumbleCollisionPrologue[i];
-  RumbleWriteJmp(out + RUMBLE_COLLISION_STOLEN_BYTES, trampolineAddr + RUMBLE_COLLISION_STOLEN_BYTES,
-                 RUMBLE_COLLISION_RESUME_ADDR);
 }

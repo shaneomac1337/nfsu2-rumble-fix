@@ -1,5 +1,6 @@
 // Host-side tests for the surface effects (ticket 07): bumps and landings from wheel-load spikes, kerbs, off-road
 // textures and the baseline. Detectors are driven through RumbleDetectEvents, the textures through RumblePlayer.
+// UG2 addresses and offsets: troikoss/nfsu2-re @ 1087484 (MIT), https://github.com/troikoss/nfsu2-re
 #include "doctest.h"
 
 #include "RumblePlayer.h"
@@ -95,7 +96,7 @@ namespace {
 const int ROAD        = 1;
 const int DIRT        = 8;
 const int GRAVEL      = 9;
-const int ROUGH_ROAD  = 10;  // taken as kerbs and rumble strips
+const int ROUGH_ROAD  = 10;  // taken as kerbs
 const int GRASS       = 15;
 const int SIDEWALK    = 16;
 
@@ -222,6 +223,12 @@ TEST_CASE("the baseline is there whenever a wheel is down, in races and the coun
   d.For(0.1, Car(0.0f), kRumbleMenus);
   CHECK(d.pad.left == 0);
   CHECK(d.pad.right == 0);
+}
+
+TEST_CASE("the pre-race intro (fly-by, pre-race) and the autopilot play nothing, not even the baseline") {
+  Drive intro, autopilot;
+  CHECK(intro.For(0.5, Car(20.0f), kRumbleIntro).Max() == 0.0);
+  CHECK(autopilot.For(0.5, Car(20.0f), kRumbleAutopilot).Max() == 0.0);
 }
 
 TEST_CASE("the baseline is never louder than any event") {

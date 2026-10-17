@@ -10,6 +10,9 @@
 // The UG2 event detectors: turn the sequence of car snapshots into the core's detected events. Pure: no Windows
 // headers and no game memory, so the host tests drive them from scripted snapshots.
 //
+// UG2 addresses and names (0x406460, DragTachometer 0x4C7090, ...): troikoss/nfsu2-re @ 1087484 (MIT),
+// https://github.com/troikoss/nfsu2-re
+//
 // Layout: one detector per section, each a state struct (members default-initialised) plus one RumbleDetect<Name> function that reads the tick's
 // RumbleDetectorInput and writes its fields of RumbleEvents. RumbleDetectorState holds every detector's state and
 // RumbleDetectEvents runs them all in order. To add a detector: add its section (state + function) below the last
@@ -57,7 +60,7 @@ struct RumbleImpactState {
 // only) to full at RUMBLE_IMPACT_FULL_DROP; the core then applies the Impacts setting.
 inline void RumbleDetectImpact(RumbleImpactState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   float speed = in.snapshot.speed;
-  bool  live  = in.snapshot.state == kRumbleDriving;
+  bool  live  = RumbleIsLive(in.snapshot.state);
   if (live && s.hasPrevious && in.time - s.previousTime <= RUMBLE_DETECTOR_MAX_GAP) {
     float drop = s.previousSpeed - speed;
     bool  due  = !s.hasImpact || in.time - s.impactTime >= RUMBLE_IMPACT_MIN_GAP || in.time < s.impactTime;
@@ -96,7 +99,7 @@ inline void RumbleDetectCollisions(RumbleCollisionState& s, RumbleImpactState& d
                                    RumbleEvents& out) {
   RumbleEvents fallback = {};
   RumbleDetectImpact(drop, in, fallback);
-  if (in.snapshot.state != kRumbleDriving) return;
+  if (!RumbleIsLive(in.snapshot.state)) return;
 
   const RumbleCollisionFrame& c     = in.collisions;
   bool                        fresh = c.contacts > 0 && in.time - c.time <= RUMBLE_DETECTOR_MAX_GAP;
@@ -150,7 +153,7 @@ struct RumbleLoadState {
 inline void RumbleDetectLoadSpike(RumbleLoadState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   float sum = 0.0f;
   for (int i = 0; i < 4; i++) sum += in.car.load[i];
-  bool live = in.snapshot.state == kRumbleDriving;
+  bool live = RumbleIsLive(in.snapshot.state);
   if (!live || !s.hasLevel || in.time - s.time > RUMBLE_DETECTOR_MAX_GAP || in.time < s.time) {
     s.hasLevel = live;
     s.level    = sum;
@@ -179,7 +182,7 @@ inline void RumbleDetectLoadSpike(RumbleLoadState& s, const RumbleDetectorInput&
 }
 
 // --- Kerbs (ticket 07): surface classes from the raw surface ids (RumbleSurfaces.h) ---
-// A rumble strip under either axle is a run of bump knocks, quicker with speed; going up or down the pavement kerb
+// A striped kerb (the kerb class) under either axle is a run of bump knocks, quicker with speed; going up or down the pavement kerb
 // is one knock per axle. Both are a MW addition: the GC's road bumps are switched off in its shipped settings.
 
 const float  RUMBLE_KERB_MIN_SPEED    = 3.0f;   // m/s; slower than this, kerbs are silent
@@ -204,7 +207,7 @@ inline void RumbleKerbKnock(RumbleEvents& out, float strength) {
 inline void RumbleDetectKerb(RumbleKerbState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   int   cls[2] = {RumbleUG2SurfaceClassOf(in.car.surface[0]), RumbleUG2SurfaceClassOf(in.car.surface[1])};
   float speed  = in.snapshot.speed;
-  bool  live   = in.snapshot.state == kRumbleDriving;
+  bool  live   = RumbleIsLive(in.snapshot.state);
   bool  fresh  = s.hasPrevious && in.time - s.previousTime <= RUMBLE_DETECTOR_MAX_GAP && in.time >= s.previousTime;
   float t      = RumbleClamp01((speed - RUMBLE_KERB_MIN_SPEED) / (RUMBLE_KERB_FULL_SPEED - RUMBLE_KERB_MIN_SPEED));
   bool  moving = speed > RUMBLE_KERB_MIN_SPEED;
@@ -275,7 +278,7 @@ struct RumbleNosState {
 
 inline void RumbleDetectNos(RumbleNosState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   bool engaged = in.snapshot.nosEngaged;
-  bool live    = in.snapshot.state == kRumbleDriving;
+  bool live    = RumbleIsLive(in.snapshot.state);
   if (live && s.hasPrevious && engaged && !s.wasEngaged) out.nosEngage = true;
   s.hasPrevious = live;
   s.wasEngaged  = engaged;
@@ -327,8 +330,7 @@ inline void RumbleResetDetectors(RumbleDetectorState& s) { s = RumbleDetectorSta
 
 inline RumbleEvents RumbleDetectEvents(RumbleDetectorState& s, const RumbleDetectorInput& in) {
   RumbleEvents events = {};
-  RumbleGameState state = in.snapshot.state;
-  if (state != kRumbleDriving && state != kRumbleCountdown) {
+  if (!RumbleIsAudible(in.snapshot.state)) {
     RumbleResetDetectors(s);
     return events;
   }
