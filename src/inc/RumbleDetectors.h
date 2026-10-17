@@ -182,8 +182,9 @@ inline void RumbleDetectLoadSpike(RumbleLoadState& s, const RumbleDetectorInput&
 }
 
 // --- Kerbs (ticket 07): surface classes from the raw surface ids (RumbleSurfaces.h) ---
-// A striped kerb (the kerb class) under either axle is a run of bump knocks, quicker with speed; going up or down the pavement kerb
-// is one knock per axle. Both are a MW addition: the GC's road bumps are switched off in its shipped settings.
+// A striped kerb (the kerb class) under either axle is a run of bump knocks, quicker with speed. No surface id marks a
+// pavement kerb: SIDEWALK (16) turned out to be common road, so going up a pavement plays nothing (left out rather than
+// faked). The knocks are a MW addition: the GC's road bumps are switched off in its shipped settings.
 
 const float  RUMBLE_KERB_MIN_SPEED    = 3.0f;   // m/s; slower than this, kerbs are silent
 const float  RUMBLE_KERB_FULL_SPEED   = 30.0f;  // m/s for the strongest knocks
@@ -193,7 +194,6 @@ const double RUMBLE_KERB_MAX_INTERVAL = 0.15;   // s
 
 struct RumbleKerbState {
   bool   hasPrevious             = false;
-  int    previousClass[2]        = {RUMBLE_UG2_SURFACE_NONE, RUMBLE_UG2_SURFACE_NONE};
   double previousTime            = 0.0;
   bool   onStrip                 = false;
   double hitTime                 = 0.0;
@@ -212,15 +212,6 @@ inline void RumbleDetectKerb(RumbleKerbState& s, const RumbleDetectorInput& in, 
   float t      = RumbleClamp01((speed - RUMBLE_KERB_MIN_SPEED) / (RUMBLE_KERB_FULL_SPEED - RUMBLE_KERB_MIN_SPEED));
   bool  moving = speed > RUMBLE_KERB_MIN_SPEED;
 
-  // up or down the pavement kerb, per axle; not to or from no contact (a jump)
-  if (live && fresh && moving) {
-    for (int i = 0; i < 2; i++) {
-      int  was     = s.previousClass[i];
-      bool changed = was != cls[i] && was != RUMBLE_UG2_SURFACE_NONE && cls[i] != RUMBLE_UG2_SURFACE_NONE;
-      if (changed && (was == kSurfacePavement || cls[i] == kSurfacePavement)) RumbleKerbKnock(out, 0.3f + 0.7f * t);
-    }
-  }
-
   // the strip: knock on entering it, then every RUMBLE_KERB_SPACING metres
   bool onStrip = live && moving && (cls[0] == kSurfaceKerb || cls[1] == kSurfaceKerb);
   if (onStrip) {
@@ -235,8 +226,6 @@ inline void RumbleDetectKerb(RumbleKerbState& s, const RumbleDetectorInput& in, 
 
   s.onStrip          = onStrip;
   s.hasPrevious      = live;
-  s.previousClass[0] = cls[0];
-  s.previousClass[1] = cls[1];
   s.previousTime     = in.time;
 }
 

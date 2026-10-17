@@ -133,21 +133,18 @@ TEST_CASE("kerb hits come quicker and harder at speed, and not at a crawl") {
   CHECK(b.bumpStrength > a.bumpStrength);
 }
 
-TEST_CASE("mounting the pavement knocks once per axle, and driving along it is smooth") {
-  CHECK(Bumps(10.0f, SIDEWALK, ROAD, 1.0) == 1);
+TEST_CASE("surface 16 (SIDEWALK) is plain road: crossing to and from it never knocks") {
+  // in the first live drive 16 came and went every few seconds mid-road, so it isn't the pavement kerb
+  CHECK(Bumps(10.0f, SIDEWALK, ROAD, 1.0) == 0);
+  CHECK(Bumps(30.0f, SIDEWALK, SIDEWALK, 1.0) == 0);
 
-  // front axle up, the rear follows 0.25 s later, then both drive along it and come down again
   RumbleDetectorState d;
-  double              t = 0.0;
-  for (; t < 1.0; t += TICK) RumbleDetectEvents(d, At(t, Car(10.0f)));
-  int up = 0, along = 0, down = 0;
-  for (double end = t + 0.25; t < end; t += TICK) up += RumbleDetectEvents(d, At(t, Car(10.0f, 0.0f, SIDEWALK, ROAD))).bump ? 1 : 0;
-  for (double end = t + 0.25; t < end; t += TICK) up += RumbleDetectEvents(d, At(t, Car(10.0f, 0.0f, SIDEWALK, SIDEWALK))).bump ? 1 : 0;
-  for (double end = t + 2.0; t < end; t += TICK) along += RumbleDetectEvents(d, At(t, Car(10.0f, 0.0f, SIDEWALK, SIDEWALK))).bump ? 1 : 0;
-  for (double end = t + 1.0; t < end; t += TICK) down += RumbleDetectEvents(d, At(t, Car(10.0f, 0.0f, ROAD, ROAD))).bump ? 1 : 0;
-  CHECK(up == 2);
-  CHECK(along == 0);
-  CHECK(down == 1);
+  double              t     = 0.0;
+  int                 knock = 0;
+  for (int i = 0; i < 20; i++)  // road and 16 swapping every quarter second
+    for (double end = t + 0.25; t < end; t += TICK)
+      knock += RumbleDetectEvents(d, At(t, Car(30.0f, 0.0f, i % 2 ? SIDEWALK : ROAD, ROAD))).bump ? 1 : 0;
+  CHECK(knock == 0);
 }
 
 // --- textures and the baseline, through the whole player ---
@@ -215,14 +212,28 @@ TEST_CASE("off-road surfaces play a rougher texture than tarmac, growing with sp
   }
 }
 
-TEST_CASE("the baseline is there whenever a wheel is down, in races and the countdown, and not in menus") {
+TEST_CASE("the baseline is there whenever the car moves, in races and the countdown, and not in menus") {
   Drive d;
-  CHECK(d.For(0.5, Car(0.0f)).Max() > 0.0);
   CHECK(d.For(0.5, Car(20.0f)).Max() > 0.0);
-  CHECK(d.For(0.5, Car(0.0f), kRumbleCountdown).Max() > 0.0);
-  d.For(0.1, Car(0.0f), kRumbleMenus);
+  CHECK(d.For(0.5, Car(20.0f), kRumbleCountdown).Max() > 0.0);
+  d.For(0.1, Car(20.0f), kRumbleMenus);
   CHECK(d.pad.left == 0);
   CHECK(d.pad.right == 0);
+}
+
+TEST_CASE("a stopped car has no road to feel: the baseline fades out to nothing at a standstill") {
+  Drive stopped, countdown, crawl, rolling;
+  CHECK(stopped.For(1.0, Car(0.0f)).Max() == 0.0);
+  CHECK(countdown.For(1.0, Car(0.0f), kRumbleCountdown).Max() == 0.0);
+  double atCrawl   = crawl.For(1.0, Car(1.5f)).Max();
+  double atRolling = rolling.For(1.0, Car(6.0f)).Max();
+  CHECK(atCrawl > 0.0);
+  CHECK(atRolling > atCrawl);
+}
+
+TEST_CASE("off-road surfaces are silent at a standstill too") {
+  Drive d;
+  CHECK(d.For(1.0, Car(0.0f, 0.0f, GRASS, GRASS)).Max() == 0.0);
 }
 
 TEST_CASE("the pre-race intro (fly-by, pre-race) and the autopilot play nothing, not even the baseline") {

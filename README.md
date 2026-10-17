@@ -54,7 +54,7 @@ Everything is in the `[Rumble]` section of `NFSU2_Rumble.ini`, next to the ASI. 
 ## What you feel
 
 - **Impacts:** hits on walls, cars and objects, scaled by how hard they were, and a scrape buzz along barriers. Impacts come from the game's collision events. If those can't be hooked, a sudden drop in speed is used instead.
-- **Surface:** a quick run of knocks on kerbs and rumble strips, knocks going up and down pavements, bumps and landings from the wheel loads, rougher textures on grass, dirt, gravel and cobbles, and a very faint road baseline that is never louder than any event.
+- **Surface:** a quick run of knocks on kerbs and rumble strips, bumps and landings from the wheel loads (not working yet: the load offset reads 0, ticket 15), rougher textures on grass, dirt, gravel and cobbles, and a very faint road baseline while the car moves, never louder than any event. A stopped car with the engine idling is only a faint engine hum.
 - **Tyres:** lockup when braking too hard, wheelspin when launching too hard, and a slide that builds while drifting.
 - **Car:** a short knock on each gear change, a kick when NOS engages plus a faint buzz while it burns, a faint engine texture that follows RPM, and in drag races a short cue on a Perfect Shift or a Missed Shift, and on nothing else.
 

@@ -246,6 +246,7 @@ struct RumbleWave {
 };
 
 const float RUMBLE_SURFACE_WAVE_SCALE = 0.4f;  // console wave data is authored for a single big motor
+const float RUMBLE_ROAD_FULL_SPEED    = 5.0f;  // m/s: the road roll fades in from nothing at a standstill to full here
 const float RUMBLE_SKID_WAVE_SCALE    = 0.35f;
 const float RUMBLE_LOCKUP_MIN_SLIP    = 3.0f;  // m/s of braking slip
 const float RUMBLE_LOCKUP_FULL_SLIP   = 15.0f;
@@ -257,7 +258,7 @@ const float RUMBLE_SLIDE_FULL_SKID    = 20.0f;
 // top of the rev range, always well under the gear knock
 const float RUMBLE_ENGINE_LOW_REVS  = 0.3f;  // share of the rev range where the engine starts to grow
 const float RUMBLE_ENGINE_HIGH_REVS = 0.9f;  // and where it is at its strongest
-const float RUMBLE_ENGINE_IDLE[2]   = {0.03f, 0.02f};  // heavy, light motor at idle
+const float RUMBLE_ENGINE_IDLE[2]   = {0.015f, 0.01f};  // heavy, light motor at idle: a faint hum
 const float RUMBLE_ENGINE_TOP[2]    = {0.10f, 0.07f};  // at RUMBLE_ENGINE_HIGH_REVS and above
 
 inline float RumbleClamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
@@ -517,7 +518,7 @@ class RumbleEffects {
 
   static int Wheels(const RumbleCarSnapshot& car) { return car.nWheels < RUMBLE_MAX_WHEELS ? car.nWheels : RUMBLE_MAX_WHEELS; }
 
-  // road roll from each grounded wheel's surface
+  // road roll from each grounded wheel's surface; a stopped car has no road to feel, so it fades out at a standstill
   void MixSurfaces(const RumbleCarSnapshot& car, float dt) {
     m.RoadWave.Begin();
     for (int i = 0; i < Wheels(car); i++) {
@@ -526,7 +527,8 @@ class RumbleEffects {
     }
     float roadLeft, roadRight;
     m.RoadWave.Sample(dt, roadLeft, roadRight);
-    m.Mixer.AddTexture(kRumbleSurface, m.RoadTexture, roadLeft * RUMBLE_SURFACE_WAVE_SCALE, roadRight * RUMBLE_SURFACE_WAVE_SCALE);
+    float scale = RUMBLE_SURFACE_WAVE_SCALE * RumbleClamp01(car.speed / RUMBLE_ROAD_FULL_SPEED);
+    m.Mixer.AddTexture(kRumbleSurface, m.RoadTexture, roadLeft * scale, roadRight * scale);
   }
 
   // engine: a Car texture whose level follows the share of the rev range; off when the engine isn't turning or the

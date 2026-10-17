@@ -190,6 +190,16 @@ TEST_CASE("the engine is a faint texture that grows with RPM") {
   CHECK(Share(atHigh.right) < 0.15);
 }
 
+TEST_CASE("an idling engine is only a faint hum, under 2 % on either motor") {
+  RumbleSettings s;
+  RumbleEffects  e;
+  RumbleLevels   atIdle = e.Update(Revving(850.0f), RumbleEvents(), 0.0, s);
+  CHECK(atIdle.left > 0);
+  CHECK(atIdle.right > 0);
+  CHECK(Share(atIdle.left) < 0.02);
+  CHECK(Share(atIdle.right) < 0.02);
+}
+
 TEST_CASE("the engine follows RPM from tick to tick") {
   RumbleSettings s;
   RumbleEffects  fx;

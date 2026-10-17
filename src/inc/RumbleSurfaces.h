@@ -25,7 +25,6 @@
 enum RumbleUG2SurfaceClass {
   kSurfaceTarmac,    // roads, and anything not listed: the baseline only
   kSurfaceKerb,      // striped kerbs: a quick run of hits (RumbleDetectKerb)
-  kSurfacePavement,  // a knock going up or down the kerb, then smooth
   kSurfaceOffroad,   // dirt, gravel, grass
   kSurfaceRough,     // cobbles, stairs, wood planks, metal grates
   kSurfaceWater,     // puddles and deep water
@@ -53,7 +52,7 @@ const signed char RumbleUG2SurfaceClasses[] = {
     kSurfaceWater,            // 13 PUDDLE       (the FF rumbles on it above 23 m/s)
     kSurfaceWater,            // 14 DEEP_WATER
     kSurfaceOffroad,          // 15 GRASS        (40)
-    kSurfacePavement,         // 16 SIDEWALK     (100)
+    kSurfaceTarmac,           // 16 SIDEWALK     (100) came and went mid-road in the first live drive: not the kerb
     kSurfaceRough,            // 17 WOOD         (140)
     kSurfaceTarmac,           // 18 PLASTIC
     kSurfaceTarmac,           // 19 GLASS
@@ -90,8 +89,6 @@ const RumbleSurfaceWaves RumbleUG2SurfaceWaves[kSurfaceClassCount] = {
     // tarmac
     {{RUMBLE_BASELINE_HEAVY, RUMBLE_NO_WAVE, RUMBLE_BASELINE_LIGHT, RUMBLE_NO_WAVE}, 4, {}, 0},
     // kerb: the hits are events, the roll is the baseline
-    {{RUMBLE_BASELINE_HEAVY, RUMBLE_NO_WAVE, RUMBLE_BASELINE_LIGHT, RUMBLE_NO_WAVE}, 4, {}, 0},
-    // pavement
     {{RUMBLE_BASELINE_HEAVY, RUMBLE_NO_WAVE, RUMBLE_BASELINE_LIGHT, RUMBLE_NO_WAVE}, 4, {}, 0},
     // off-road: a slow heavy roll and a light grain, both growing with speed
     {{{8.0f, 0.03f, 0.03f, 0.0f, 14.0f, 0.30f, 0.35f, 30.0f},

@@ -31,7 +31,7 @@ A continuous rumble effect whose strength follows a live value (speed, slip, RPM
 _Avoid_: loop, constant effect
 
 **Baseline**:
-The very faint road texture that is always present while driving, never louder than any event.
+The very faint road texture that is present whenever the car is moving, fading out to nothing at a standstill, and never louder than any event.
 _Avoid_: idle rumble, ambient
 
 **Kerb**:
