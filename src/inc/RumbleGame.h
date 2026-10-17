@@ -84,6 +84,7 @@ struct RumbleUG2Car {
   float         load[4];         // car+0x370, per wheel; the FF jolts when the sum is above 0.05
   unsigned char surfaceFlag[2];  // car+0x390/+0x391; the FF stops its effect 9 while either is set
   int           surface[2];      // car+0x394/+0x398 surface ids; 13 + speed above 23 m/s makes the FF rumble
+  float         maxRpm;          // *(car+0x20)+0x1F8: the HUD rev gauge's full scale (0x4AA0E0 divides by it); 0 if unread
   // NOS (ticket 09): the car's nitrous state sits at car+0x40 (docs/research/nos.md)
   int nosStart;  // car+0x460 (nitrous +0x420): clock tick the burn started; 0 or 0x7FFFFFFF = not burning
   int nosLeft;   // car+0x45C (nitrous +0x41C): capacity left in ticks, banked when a burn ends
@@ -102,6 +103,7 @@ inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const Rumb
   s.brake     = car.brake;
   s.handBrake = car.handBrake;
   s.rpm       = car.rpm;
+  s.maxRpm    = car.maxRpm;
   s.gear      = car.gear - 1;
   s.nWheels   = 4;
   for (int i = 0; i < 4; i++) {
