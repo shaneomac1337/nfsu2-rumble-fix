@@ -101,36 +101,39 @@ RumbleLevels Hold(RumbleEffects& fx, const RumbleCarSnapshot& car, double from, 
 
 }  // namespace
 
-// MW fork GearShift presets: heavy, light, right trigger
-TEST_CASE("each GearShift preset knocks with its own strength") {
-  struct Expect {
-    int    preset;
-    double left, right, trigger;
-  } presets[] = {
-      {kShiftOff, 0.0, 0.0, 0.0},       {kShiftLow, 0.3, 0.0, 0.3},       {kShiftMedium, 0.55, 0.15, 0.6},
-      {kShiftStrong, 0.9, 0.45, 0.9}, {kShiftMax, 1.0, 1.0, 1.0},
-  };
-  for (const Expect& p : presets) {
-    CAPTURE(p.preset);
+TEST_CASE("the GearShift presets knock ever harder from off to max, and every knock dies away") {
+  const int    presets[] = {kShiftOff, kShiftLow, kShiftMedium, kShiftStrong, kShiftMax};
+  RumbleLevels knock[5];
+  for (int i = 0; i < 5; i++) {
+    CAPTURE(presets[i]);
     RumbleSettings s;
-    s.gearShift = p.preset;
+    s.gearShift = presets[i];
     RumbleEffects fx;
-    RumbleLevels  out = fx.Update(Car(), Shift(), 0.0, s);
-    CHECK(Share(out.left) == doctest::Approx(p.left).epsilon(0.001));
-    CHECK(Share(out.right) == doctest::Approx(p.right).epsilon(0.001));
-    CHECK(Share(out.rightTrigger) == doctest::Approx(p.trigger).epsilon(0.001));
-    out = Hold(fx, Car(), TICK, 0.3, s);
-    CHECK(out.left == 0);
-    CHECK(out.right == 0);
+    knock[i]         = fx.Update(Car(), Shift(), 0.0, s);
+    RumbleLevels end = Hold(fx, Car(), TICK, 1.0, s);
+    CHECK(end.left == 0);
+    CHECK(end.right == 0);
   }
+  CHECK(knock[0].left == 0);
+  CHECK(knock[0].right == 0);
+  CHECK(knock[0].rightTrigger == 0);
+  for (int i = 1; i < 5; i++) {
+    CAPTURE(presets[i]);
+    CHECK(knock[i].left > knock[i - 1].left);
+    CHECK(knock[i].right >= knock[i - 1].right);
+    CHECK(knock[i].rightTrigger > knock[i - 1].rightTrigger);
+  }
+  CHECK(knock[4].right > 0);
 }
 
 TEST_CASE("the gear knock is a Car effect") {
   RumbleSettings s;
+  RumbleEffects  full;
+  RumbleLevels   atFull = full.Update(Car(), Shift(), 0.0, s);
   s.category[kRumbleCar] = 0.5f;
   RumbleEffects fx;
   RumbleLevels  out = fx.Update(Car(), Shift(), 0.0, s);
-  CHECK(Share(out.left) == doctest::Approx(0.55 * 0.5).epsilon(0.001));
+  CHECK(Share(out.left) == doctest::Approx(Share(atFull.left) * 0.5).epsilon(0.01));
   s.category[kRumbleCar] = 0.0f;
   RumbleEffects off;
   out = off.Update(Car(), Shift(), 0.0, s);

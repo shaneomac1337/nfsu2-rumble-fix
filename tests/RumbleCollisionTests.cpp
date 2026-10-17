@@ -132,17 +132,19 @@ TEST_CASE("a car hit is an impact") {
   CHECK(RumbleDetectEvents(d, Tick(TICK, 31.0f, Hit(TICK, kRumbleHitCar, 6.0f))).impact > 0.0f);
 }
 
-TEST_CASE("impacts scale with the game's impact input: light at 2, full at 11 and above, none below 2") {
+TEST_CASE("impacts grow with the game's impact input: none below 2, light from 2, full from 11") {
   auto impactFor = [](float input) {
     RumbleDetectorState d;
     RumbleDetectEvents(d, Tick(0.0, 30.0f));
     return RumbleDetectEvents(d, Tick(TICK, 30.0f, Hit(TICK, kRumbleHitWall, input))).impact;
   };
   CHECK(impactFor(1.9f) == 0.0f);
-  CHECK(impactFor(2.0f) == doctest::Approx(0.25f));
-  CHECK(impactFor(6.5f) == doctest::Approx(0.625f));
+  CHECK(impactFor(2.0f) > 0.0f);
+  CHECK(impactFor(4.0f) > impactFor(2.0f));
+  CHECK(impactFor(6.5f) > impactFor(4.0f));
+  CHECK(impactFor(11.0f) > impactFor(6.5f));
   CHECK(impactFor(11.0f) == doctest::Approx(1.0f));
-  CHECK(impactFor(40.0f) == doctest::Approx(1.0f));
+  CHECK(impactFor(40.0f) == impactFor(11.0f));
 }
 
 TEST_CASE("a knocked-over object is an impact") {

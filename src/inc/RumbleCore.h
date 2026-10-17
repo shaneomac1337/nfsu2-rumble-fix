@@ -725,7 +725,9 @@ class RumbleBackend {
   unsigned int stopGeneration;  // bumped whenever all pads are force-stopped, so every device resyncs
 };
 
-// zeroes every pad; fromDllMain: no WinRT calls under the loader lock (the gamepads stop with the process anyway)
+// Zeroes every pad. The XInput motors of all four slots are always zeroed, also when the output last went through the
+// trigger backend, so the main motors stop at DLL detach on either path. fromDllMain: no Windows.Gaming.Input call,
+// as WinRT must not run under the loader lock; the trigger motors stop when the process releases its gamepads.
 inline void RumbleStopAllPads(RumbleBackend& backend, const RumbleSettings& settings, bool fromDllMain = false) {
   if (!settings.enabled) return;  // we never started anything
   for (int i = 0; i < RUMBLE_MAX_PADS; i++) backend.SetMotors(i, 0, 0);
