@@ -224,6 +224,12 @@ TEST_CASE("the baseline is there whenever a wheel is down, in races and the coun
   CHECK(d.pad.right == 0);
 }
 
+TEST_CASE("the pre-race intro (fly-by, pre-race) and the autopilot play nothing, not even the baseline") {
+  Drive intro, autopilot;
+  CHECK(intro.For(0.5, Car(20.0f), kRumbleIntro).Max() == 0.0);
+  CHECK(autopilot.For(0.5, Car(20.0f), kRumbleAutopilot).Max() == 0.0);
+}
+
 TEST_CASE("the baseline is never louder than any event") {
   Drive base;
   double baseline = base.For(1.0, Car(90.0f)).Max();  // flat out on tarmac

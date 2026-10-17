@@ -57,7 +57,7 @@ struct RumbleImpactState {
 // only) to full at RUMBLE_IMPACT_FULL_DROP; the core then applies the Impacts setting.
 inline void RumbleDetectImpact(RumbleImpactState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   float speed = in.snapshot.speed;
-  bool  live  = in.snapshot.state == kRumbleDriving;
+  bool  live  = RumbleIsLive(in.snapshot.state);
   if (live && s.hasPrevious && in.time - s.previousTime <= RUMBLE_DETECTOR_MAX_GAP) {
     float drop = s.previousSpeed - speed;
     bool  due  = !s.hasImpact || in.time - s.impactTime >= RUMBLE_IMPACT_MIN_GAP || in.time < s.impactTime;
@@ -96,7 +96,7 @@ inline void RumbleDetectCollisions(RumbleCollisionState& s, RumbleImpactState& d
                                    RumbleEvents& out) {
   RumbleEvents fallback = {};
   RumbleDetectImpact(drop, in, fallback);
-  if (in.snapshot.state != kRumbleDriving) return;
+  if (!RumbleIsLive(in.snapshot.state)) return;
 
   const RumbleCollisionFrame& c     = in.collisions;
   bool                        fresh = c.contacts > 0 && in.time - c.time <= RUMBLE_DETECTOR_MAX_GAP;
@@ -150,7 +150,7 @@ struct RumbleLoadState {
 inline void RumbleDetectLoadSpike(RumbleLoadState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   float sum = 0.0f;
   for (int i = 0; i < 4; i++) sum += in.car.load[i];
-  bool live = in.snapshot.state == kRumbleDriving;
+  bool live = RumbleIsLive(in.snapshot.state);
   if (!live || !s.hasLevel || in.time - s.time > RUMBLE_DETECTOR_MAX_GAP || in.time < s.time) {
     s.hasLevel = live;
     s.level    = sum;
@@ -204,7 +204,7 @@ inline void RumbleKerbKnock(RumbleEvents& out, float strength) {
 inline void RumbleDetectKerb(RumbleKerbState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   int   cls[2] = {RumbleUG2SurfaceClassOf(in.car.surface[0]), RumbleUG2SurfaceClassOf(in.car.surface[1])};
   float speed  = in.snapshot.speed;
-  bool  live   = in.snapshot.state == kRumbleDriving;
+  bool  live   = RumbleIsLive(in.snapshot.state);
   bool  fresh  = s.hasPrevious && in.time - s.previousTime <= RUMBLE_DETECTOR_MAX_GAP && in.time >= s.previousTime;
   float t      = RumbleClamp01((speed - RUMBLE_KERB_MIN_SPEED) / (RUMBLE_KERB_FULL_SPEED - RUMBLE_KERB_MIN_SPEED));
   bool  moving = speed > RUMBLE_KERB_MIN_SPEED;
@@ -275,7 +275,7 @@ struct RumbleNosState {
 
 inline void RumbleDetectNos(RumbleNosState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   bool engaged = in.snapshot.nosEngaged;
-  bool live    = in.snapshot.state == kRumbleDriving;
+  bool live    = RumbleIsLive(in.snapshot.state);
   if (live && s.hasPrevious && engaged && !s.wasEngaged) out.nosEngage = true;
   s.hasPrevious = live;
   s.wasEngaged  = engaged;
@@ -327,8 +327,7 @@ inline void RumbleResetDetectors(RumbleDetectorState& s) { s = RumbleDetectorSta
 
 inline RumbleEvents RumbleDetectEvents(RumbleDetectorState& s, const RumbleDetectorInput& in) {
   RumbleEvents events = {};
-  RumbleGameState state = in.snapshot.state;
-  if (state != kRumbleDriving && state != kRumbleCountdown) {
+  if (!RumbleIsAudible(in.snapshot.state)) {
     RumbleResetDetectors(s);
     return events;
   }

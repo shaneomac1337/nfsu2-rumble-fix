@@ -12,7 +12,7 @@ Date: 2026-10-17. Ticket: `.scratch/ug2-rumble/issues/04-live-car-snapshot-telem
 
 | Field | Location | Static evidence | Status |
 |---|---|---|---|
-| Driver type | `car+0x24` (int) | `Car_SetDriverType5EBA30` stores it (`pc-tick-hook.md` 3.3). Logged to tell type 1 from the type-2 double tick | unconfirmed (static) |
+| Driver type | `car+0x24` (int) | `Car_SetDriverType5EBA30` stores it (`pc-tick-hook.md` 3.3). Logged to tell type 1 from the type-2 double tick; only type 1 rumbles (`RumbleClassifyDriver`) | unconfirmed (static) |
 | Velocity | `car+0x70`, 3 floats, m/s | `0x406460` takes `WheelLength(car+0x70)` as its speed for the spring and the 4 m/s jolt | unconfirmed (static) |
 | Speed (snapshot) | length of the velocity | the game's own jolt uses this length, so the speed-drop rule matches it | unconfirmed (static) |
 | Speed `speed42C` | `car+0x42C` (float, m/s) | pedals `0x407a30` compare it with the reverse speeds and take `ABS()` for the hold speed: a **signed** forward speed. Logged next to the length | unconfirmed (static) |
@@ -41,10 +41,10 @@ Not in the snapshot yet (later tickets): per-wheel slip and skid, wheels on the 
 | GameFlowManager state | `*(int*)0x8654A4` | `!= 6` → menus (`pc-tick-hook.md` 4) |
 | In-game flow | `**(int**)0x8900D8` | null or `!= 4` → paused |
 | Replay | `**(int**)0x8650B8` | `!= 0` → replay (candidate) |
-| Race stage | `**(int**)0x890118` | 1-3 → countdown; anything else, or a null pointer → driving |
+| Race stage | `**(int**)0x890118` | 1-2 (fly-by, pre-race) → intro (silent); 3 → countdown; anything else, or a null pointer → driving |
 | Frame counter | `*(unsigned*)0x7FB724` (`collisionFrame7FB724`) | `0x57a0e0`, called only from `MainLoop5811C0`, does `++` on it once per pass (next to the `hudClock86518C` update). The two calls of a type-2 car in one world step see the same value, so the frame gate samples the first one |
 
-Order: menus, then paused, then replay, then countdown, else driving (`RumbleClassifyGameState`). Every row is **unconfirmed (static)**, in particular the replay flag and the race stage in free roam.
+Order: menus, then paused, then replay, then intro, then countdown, else driving (`RumbleClassifyGameState`). A driving or countdown tick whose car is not driver type 1 then becomes autopilot, silent (`RumbleClassifyDriver`, `pc-tick-hook.md` §3.3). Every row is **unconfirmed (static)**, in particular the replay flag and the race stage in free roam.
 
 ## 3. Telemetry log
 

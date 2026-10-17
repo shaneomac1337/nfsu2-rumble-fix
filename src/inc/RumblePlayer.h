@@ -12,9 +12,10 @@
 // RumblePlayer over RumbleWinBackend, feeds it every sampled tick and calls Watchdog from its own thread.
 //
 // Stop cases, and where each is handled:
-// - paused, menus / garage / FE preview, replay: the sample's game state; the core plays silence for any state but
-//   Driving and Countdown, and the detectors forget the previous tick. Where the world isn't stepped (offline pause,
+// - paused, menus / garage / FE preview, replay, the pre-race intro: the sample's game state; the core plays silence for
+//   any state but Driving and Countdown, and the detectors forget the previous tick. Where the world isn't stepped (offline pause,
 //   front end) there is no tick at all and the watchdog stops the motors.
+// - the AI drives the player's car (driver type 2): Tick plays the tick as Autopilot (RumbleClassifyDriver).
 // - focus lost: Tick plays the tick as Paused; Watchdog stops the motors between ticks.
 // - ticks stop, or the car read faults: no tick reaches the device and the watchdog stops it after
 //   RUMBLE_WATCHDOG_TIMEOUT.
@@ -45,7 +46,8 @@ class RumblePlayer {
     in.time                = sample.time;
     in.car                 = sample.car;
     in.collisions          = sample.collisions;
-    in.snapshot            = RumbleMakeCarSnapshot(focused ? sample.state : kRumblePaused, sample.car);
+    RumbleGameState state  = focused ? RumbleClassifyDriver(sample.state, sample.car) : kRumblePaused;
+    in.snapshot            = RumbleMakeCarSnapshot(state, sample.car);
     RumbleEvents events    = RumbleDetectEvents(detectors_, in);
     device_.Tick(in.snapshot, events, sample.time, settings, pad);
     return events;

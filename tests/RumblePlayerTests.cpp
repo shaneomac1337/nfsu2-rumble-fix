@@ -31,7 +31,7 @@ RumbleUG2Globals Globals(RumbleGameState state) {
   g.hasReplay        = true;
   g.replay           = state == kRumbleReplay ? 1 : 0;
   g.hasRaceStage     = true;
-  g.raceStage        = state == kRumbleCountdown ? 3 : 4;
+  g.raceStage        = state == kRumbleCountdown ? 3 : state == kRumbleIntro ? 1 : 4;
   return g;
 }
 
@@ -93,8 +93,19 @@ TEST_CASE("the Impacts setting scales the hit, and 0 turns it off") {
   CHECK_FALSE(c.Rumbling(0));
 }
 
-TEST_CASE("a crash is silent when paused, in menus, in a replay and in the countdown") {
-  RumbleGameState silent[] = {kRumblePaused, kRumbleMenus, kRumbleReplay, kRumbleCountdown};
+TEST_CASE("a crash is silent while the AI drives the player's car (driver type 2)") {
+  RumbleSettings s;
+  Pads           pads;
+  RumblePlayer   player(pads);
+  RumbleUG2Sample before = Sample(0.0, 40.0f), hit = Sample(TICK, 10.0f);
+  before.car.driverType = hit.car.driverType = 2;
+  player.Tick(before, true, s, 0);
+  CHECK(player.Tick(hit, true, s, 0).impact == 0.0f);
+  CHECK_FALSE(pads.Rumbling(0));
+}
+
+TEST_CASE("a crash is silent when paused, in menus, in a replay, in the pre-race intro and in the countdown") {
+  RumbleGameState silent[] = {kRumblePaused, kRumbleMenus, kRumbleReplay, kRumbleIntro, kRumbleCountdown};
   for (RumbleGameState state : silent) {
     RumbleSettings s;
     Pads           pads;

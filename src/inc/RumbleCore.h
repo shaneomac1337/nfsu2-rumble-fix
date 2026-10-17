@@ -80,9 +80,16 @@ enum RumbleGameState {
   kRumbleMenus,      // FE, garage, car preview
   kRumblePaused,     // also focus lost
   kRumbleReplay,
-  kRumbleCountdown,  // pre-race: engine and baseline only
+  kRumbleIntro,      // pre-race fly-by and intro, before the countdown: silent, as on the GC
+  kRumbleAutopilot,  // the AI drives the player's car (driver type 2, after the finish line?): silent
+  kRumbleCountdown,  // pre-race countdown: engine and baseline only
   kRumbleDriving,    // races and free roam
 };
+
+// the player drives: every effect and every detected event
+inline bool RumbleIsLive(RumbleGameState state) { return state == kRumbleDriving; }
+// anything plays at all: driving, and the engine and baseline of the countdown
+inline bool RumbleIsAudible(RumbleGameState state) { return state == kRumbleDriving || state == kRumbleCountdown; }
 
 // Car snapshot: what the game layer read from the player's car this tick. Zero-initialise and fill what is known.
 struct RumbleCarSnapshot {
@@ -403,7 +410,7 @@ class RumbleEffects {
   // one tick. now: seconds on any steady clock (the step is clamped to 0.1 s).
   RumbleLevels Update(const RumbleCarSnapshot& car, const RumbleEvents& events, double now, const RumbleSettings& settings) {
     RumbleLevels out  = {0, 0, 0, 0};
-    bool         live = car.state == kRumbleDriving || car.state == kRumbleCountdown;
+    bool         live = RumbleIsAudible(car.state);
     if (!settings.enabled || !live) {
       Reset();
       return out;

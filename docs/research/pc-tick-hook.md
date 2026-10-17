@@ -119,6 +119,8 @@ The player update `0x602650` switches a human car to type 2 when the player reco
 
 **Consequence for the detour:** in type 2, `0x406460` runs **twice per frame** for the same car (once with the real input, once with 0.0). The mod must sample the car snapshot only once per frame, for example by keying on the frame counter `collisionFrame7FB724` or the real time.
 
+**Decision (review fix): only driver type 1 rumbles.** Type 2 is an AI driver steering the car with the player's input wrapped inside it, entered from a player state that looks like the autopilot after the finish line, and the GC build plays nothing post-race (`gc-rumble.md` §5.2). So a car whose `car+0x24` is not 1 is treated as not live: `RumbleClassifyDriver` (`src/inc/RumbleGame.h`) turns a Driving or Countdown tick into the silent `autopilot` state, which the telemetry `state` column shows. If the live session finds type 2 while the player still has control, this gate is the one line to revisit.
+
 ### 3.4 Where it fires
 
 These are the gates in `MainLoop5811C0` that come before `World_Step609CE0` (`0x581306`…`0x581407`):
@@ -190,7 +192,8 @@ The game layer reports, in this order:
 | Not in game (menus, garage, FE car preview, loading) | `*(int*)0x8654A4 != 6` |
 | Paused / in-game menu | `p = *(int**)0x8900D8; !p \|\| *p != 4` (offline the tick doesn't fire anyway; online it does) |
 | Replay | `*(int**)0x8650B8 != 0 && **(int**)0x8650B8 != 0` (replay object field 0, set by `0x581050` for frames inside the playback window). **Candidate only, needs live confirmation**: watch it during a replay and during live driving with recording on. |
-| Countdown and pre-race | `p = *(int**)0x890118; p && *p >= 1 && *p <= 3` (FLYBY / PRERACE / COUNTDOWN). Spec rule: engine and baseline only. |
+| Pre-race intro | `p = *(int**)0x890118; p && (*p == 1 \|\| *p == 2)` (FLYBY / PRERACE). Silent: the GC rumbles nowhere in the intro (`gc-rumble.md` §5.2). |
+| Countdown | `p && *p == 3` (COUNTDOWN). Spec rule: engine and baseline only. |
 | Driving | Otherwise (stage 4 = RACING, or a free-roam value still to be confirmed live) |
 
 Gate the mod on **`*0x8900D8 == 4` (deref), with `*0x8654A4 == 6` as a cheap sanity check**. It is the same gate the game's own FF uses (`0x4064a4`). The tick doesn't fire in the front end or in an offline pause, so the watchdog stops the motors there. The explicit state test covers the online pause and any frame that slips through.
@@ -237,4 +240,4 @@ After those five come the "stop all effects" branches (`0x40692a`), not returns:
   - firing during the countdown;
   - not firing when paused offline;
   - firing during replay playback, and the replay flag's value;
-  - the meaning of type 2 / player state 3.
+  - the meaning of type 2 / player state 3 (the mod keeps type 2 silent, §3.3).
