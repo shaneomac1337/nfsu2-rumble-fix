@@ -293,11 +293,11 @@ All rows are **unconfirmed**: no PC field has been observed live yet (tickets 04
 | 6 Engine Heat | drag engine heat > 0.6 | not found on PC | UG2 drag has engine temperature; the field is unknown | unconfirmed |
 | 7 Gear Grind | `IsGrindingGears` | gear edge `car+0x434` / `HasPendingShift 0x5ECD70`; a drag missed-shift signal for the shift-timing cue | – | unconfirmed |
 | 8 NOS | NOS engage (button + `StartNitrous` succeeds) | NOS-state rising edge (`0x59FA30` stage, HUD `NitrousUpdate 0x4C7B20`) | – | unconfirmed |
-| 9 EngineRev | rpm/redline during the countdown (race stage 3) | RPM `*(car+0x968)+0x58` plus a countdown-state signal (ticket 01 game-state gate) | – | unconfirmed |
+| 9 EngineRev | rpm/redline during the countdown (race stage 3) | RPM `*(car+0x968)+0x58` while the PC race stage `**0x890118 == 3` (countdown, `pc-tick-hook.md`) | the race-stage value 3 = countdown matches the GC `SetRaceStage(3)` | unconfirmed |
 | 10 Drift | `|slip angle| · speed`, 4 wheels down | `DrivetrainAuxiliary slip3DC/3E0`, `GetSteeringSlip 0x59FA10` × speed → slide | – | unconfirmed |
 | 11 Burnout | burnout flag + Σ per-wheel slip | per-wheel slip and skid, throttle at a low speed → wheelspin | – | unconfirmed |
-| Gate: RACING ∧ RC ∈ {RACE_IN_PROGRESS, PAUSE}, no FE | `GameFlowManager+0x24`, `*pRaceCoordinator` | PC `*0x8900D8 == 4` vs `*0x8654A4 == 3` (to be decided in ticket 01) | – | unconfirmed |
-| Gate: replay off | RC 5, `ReplayManager+0x1C` | PC replay flag not found yet | – | unconfirmed |
+| Gate: RACING ∧ RC ∈ {RACE_IN_PROGRESS, PAUSE}, no FE | `GameFlowManager+0x24`, `*pRaceCoordinator` | PC `*0x8654A4 == 6` (same GAMEFLOW enum: 3 = IN_FRONTEND, 6 = RACING) and `**0x8900D8 == 4` (live, not paused), per `docs/research/pc-tick-hook.md` §4 | the GAMEFLOW enum matches the PC debug names; ticket 01 found this statically | unconfirmed (static on both builds) |
+| Gate: replay off | RC 5, `ReplayManager+0x1C` | PC replay candidate `**0x8650B8 != 0`; the PC world-step gate also uses `replay+0x1c` (`pc-tick-hook.md` §3–4) | same `+0x1C` field on both builds | unconfirmed |
 
 ## 8. Deviations to expect (for ADR 0002 notes)
 
