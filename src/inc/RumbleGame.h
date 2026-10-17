@@ -88,6 +88,7 @@ struct RumbleUG2Car {
   unsigned char ground[4];  // car+0x390+i: the wheel touches the road (wheel+0x11C); 0-1 are surfaceFlag
   float         slip[4];    // car+0x3B4+8i, m/s: wheel speed - road speed (wheel+0x100), 0 while it grips
   float         skid[4];    // car+0x3B8+8i, m/s: sideways speed at the contact patch (wheel+0x104)
+  float         maxRpm;          // *(car+0x20)+0x1F8: the HUD rev gauge's full scale (0x4AA0E0 divides by it); 0 if unread
 };
 
 // Tyres (ticket 10): contact, slip and skid per wheel. The game's slip is wheel minus road speed along the car's
@@ -114,6 +115,7 @@ inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const Rumb
   s.brake     = car.brake;
   s.handBrake = car.handBrake;
   s.rpm       = car.rpm;
+  s.maxRpm    = car.maxRpm;
   s.gear      = car.gear - 1;
   s.nWheels   = 4;
   for (int i = 0; i < 4; i++) {
