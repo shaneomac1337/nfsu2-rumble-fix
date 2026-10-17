@@ -235,11 +235,18 @@ void Init(HMODULE module) {
   gLogPath            = RumbleLogPathFor(asiPath);
   gSettings           = RumbleLoadSettings(RumbleFileNextTo(asiPath, RUMBLE_INI_NAME), &gPadSetting);
 
+  char strengths[192];
+  snprintf(strengths, sizeof(strengths),
+           " Intensity=%.2f LeftMotorScale=%.2f RightMotorScale=%.2f SwapMotors=%d Impacts=%.2f Surface=%.2f"
+           " Tyres=%.2f Car=%.2f GearShift=%d",
+           gSettings.intensity, gSettings.leftMotorScale, gSettings.rightMotorScale, gSettings.swapMotors ? 1 : 0,
+           gSettings.category[kRumbleImpacts], gSettings.category[kRumbleSurface], gSettings.category[kRumbleTyres],
+           gSettings.category[kRumbleCar], gSettings.gearShift);
   char triggerIntensity[16];
   snprintf(triggerIntensity, sizeof(triggerIntensity), "%.2f", gSettings.triggerIntensity);
   std::string config = std::string("NFSU2_Rumble: Enabled=") + (gSettings.enabled ? "1" : "0") +
                        " Telemetry=" + (gSettings.telemetry ? "1" : "0") + " Pad=" + std::to_string(gPadSetting) +
-                       " ImpulseTriggers=" + std::to_string(gSettings.impulseTriggers) +
+                       strengths + " ImpulseTriggers=" + std::to_string(gSettings.impulseTriggers) +
                        " TriggerIntensity=" + triggerIntensity +
                        " TriggerPedalScaling=" + (gSettings.triggerPedalScaling ? "1" : "0");
   if (!gSettings.enabled) {

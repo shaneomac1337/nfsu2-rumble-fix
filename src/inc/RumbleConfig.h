@@ -64,7 +64,17 @@ inline RumbleSettings RumbleReadSettings(const mINI::INIStructure& ini) {
   if (!ini.has("Rumble")) return settings;
   const mINI::INIMap<std::string>& rumble = ini.get("Rumble");
   RumbleReadBool(rumble, "Enabled", settings.enabled);
+  RumbleReadFloat(rumble, "Intensity", 0.0f, 2.0f, settings.intensity);
+  RumbleReadFloat(rumble, "LeftMotorScale", 0.0f, 2.0f, settings.leftMotorScale);
+  RumbleReadFloat(rumble, "RightMotorScale", 0.0f, 2.0f, settings.rightMotorScale);
+  RumbleReadBool(rumble, "SwapMotors", settings.swapMotors);
+  const char* categoryKeys[kRumbleCategoryCount] = {"Impacts", "Surface", "Tyres", "Car"};  // RumbleCategory order
+  for (int i = 0; i < kRumbleCategoryCount; i++)
+    RumbleReadFloat(rumble, categoryKeys[i], 0.0f, 2.0f, settings.category[i]);
+  RumbleReadInt(rumble, "GearShift", kShiftOff, kShiftPresetCount - 1, settings.gearShift);
   RumbleReadBool(rumble, "Telemetry", settings.telemetry);
+  // There is no key for the game's pause-menu Feedback option, and nothing reads it (ADR 0001): the tick detour runs
+  // before 0x406460's own checks and the collision detour before 0x5a9620's Feedback test (0x5eb420).
   // trigger rumble (ticket 11)
   RumbleReadInt(rumble, "ImpulseTriggers", kTriggersOff, kTriggerModeCount - 1, settings.impulseTriggers);
   RumbleReadFloat(rumble, "TriggerIntensity", 0.0f, 2.0f, settings.triggerIntensity);
