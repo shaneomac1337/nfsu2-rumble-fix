@@ -9,6 +9,7 @@
 
 // NFSU2_Rumble.ini -> RumbleSettings. The [Rumble] keys follow the MW fork's InitConfig
 // (shaneomac1337/NFS-XtendedInput @ b5aa64c, src/Main.hpp). A key that is missing or not a number keeps the default.
+// UG2 addresses (0x406460, 0x5a9620, 0x5eb420): troikoss/nfsu2-re @ 1087484 (MIT), https://github.com/troikoss/nfsu2-re
 
 #pragma once
 

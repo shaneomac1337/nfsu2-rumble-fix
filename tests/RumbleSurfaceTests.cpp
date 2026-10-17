@@ -1,5 +1,6 @@
 // Host-side tests for the surface effects (ticket 07): bumps and landings from wheel-load spikes, kerbs, off-road
 // textures and the baseline. Detectors are driven through RumbleDetectEvents, the textures through RumblePlayer.
+// UG2 addresses and offsets: troikoss/nfsu2-re @ 1087484 (MIT), https://github.com/troikoss/nfsu2-re
 #include "doctest.h"
 
 #include "RumblePlayer.h"
@@ -95,7 +96,7 @@ namespace {
 const int ROAD        = 1;
 const int DIRT        = 8;
 const int GRAVEL      = 9;
-const int ROUGH_ROAD  = 10;  // taken as kerbs and rumble strips
+const int ROUGH_ROAD  = 10;  // taken as kerbs
 const int GRASS       = 15;
 const int SIDEWALK    = 16;
 

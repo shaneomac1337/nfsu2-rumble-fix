@@ -10,6 +10,9 @@
 // The UG2 event detectors: turn the sequence of car snapshots into the core's detected events. Pure: no Windows
 // headers and no game memory, so the host tests drive them from scripted snapshots.
 //
+// UG2 addresses and names (0x406460, DragTachometer 0x4C7090, ...): troikoss/nfsu2-re @ 1087484 (MIT),
+// https://github.com/troikoss/nfsu2-re
+//
 // Layout: one detector per section, each a state struct (members default-initialised) plus one RumbleDetect<Name> function that reads the tick's
 // RumbleDetectorInput and writes its fields of RumbleEvents. RumbleDetectorState holds every detector's state and
 // RumbleDetectEvents runs them all in order. To add a detector: add its section (state + function) below the last
@@ -179,7 +182,7 @@ inline void RumbleDetectLoadSpike(RumbleLoadState& s, const RumbleDetectorInput&
 }
 
 // --- Kerbs (ticket 07): surface classes from the raw surface ids (RumbleSurfaces.h) ---
-// A rumble strip under either axle is a run of bump knocks, quicker with speed; going up or down the pavement kerb
+// A striped kerb (the kerb class) under either axle is a run of bump knocks, quicker with speed; going up or down the pavement kerb
 // is one knock per axle. Both are a MW addition: the GC's road bumps are switched off in its shipped settings.
 
 const float  RUMBLE_KERB_MIN_SPEED    = 3.0f;   // m/s; slower than this, kerbs are silent

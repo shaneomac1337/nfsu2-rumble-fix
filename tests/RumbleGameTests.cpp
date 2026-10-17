@@ -1,6 +1,7 @@
 // Host-side tests for the UG2 game layer's pure decisions: which game state the raw globals mean, which tick of a
 // frame gets the snapshot, how the raw car maps into the core's car snapshot, and what the telemetry log says. No game
 // memory: the tests fill the raw structs the reader would.
+// UG2 addresses and offsets: troikoss/nfsu2-re @ 1087484 (MIT), https://github.com/troikoss/nfsu2-re
 #include "doctest.h"
 
 #include "RumbleGame.h"
