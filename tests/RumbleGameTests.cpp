@@ -161,6 +161,22 @@ TEST_CASE("surfaces stay unmapped in the snapshot until the surface table exists
   CHECK_FALSE(s.nosEngaged);
 }
 
+// --- NOS (ticket 09) ---
+
+TEST_CASE("the snapshot shows NOS engaged while a nitrous burn's start tick is set") {
+  RumbleUG2Car c = SecondGear();
+  c.nosStart     = 123456;
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, c).nosEngaged);
+}
+
+TEST_CASE("no start tick, or the unset tick 0x7fffffff, is NOS off") {
+  RumbleUG2Car c = SecondGear();
+  c.nosStart     = 0;
+  CHECK_FALSE(RumbleMakeCarSnapshot(kRumbleDriving, c).nosEngaged);
+  c.nosStart = 0x7fffffff;
+  CHECK_FALSE(RumbleMakeCarSnapshot(kRumbleDriving, c).nosEngaged);
+}
+
 namespace {
 
 int Columns(const std::string& line) {
@@ -188,14 +204,22 @@ RumbleUG2Sample RacingSample() {
 TEST_CASE("the telemetry header names every column, in the order of the lines") {
   CHECK(RumbleTelemetryHeader() ==
         "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
-        "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,focused,"
-        "impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue");
+        "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,nosStart,"
+        "nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue");
 }
 
 TEST_CASE("a telemetry line shows the tick, the state with its raw globals and the raw car") {
   CHECK(RumbleTelemetryLine(RacingSample()) ==
         "12.500,4711,0,driving,6,4,0,4,1,5.000,4.900,3.000,-4.000,0.000,3,0,"
-        "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,1,0.000,0.000,0,0.000,0.000,0,0,none");
+        "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,0,0,0,1,0.000,0.000,0,0.000,0.000,0,0,none");
+}
+
+TEST_CASE("a telemetry line shows whether NOS is burning, with its raw start tick and the capacity left") {
+  RumbleUG2Sample s = RacingSample();
+  s.car.nosStart    = 90000;
+  s.car.nosLeft     = 2400;
+  CHECK(RumbleTelemetryLine(s).find(",13,8,0,1,1,90000,2400,1,") != std::string::npos);
+  CHECK(Columns(RumbleTelemetryLine(s)) == Columns(RumbleTelemetryHeader()));
 }
 
 TEST_CASE("each game state has its own name in the log") {

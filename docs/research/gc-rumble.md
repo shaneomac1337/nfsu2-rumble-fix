@@ -292,7 +292,7 @@ All rows are **unconfirmed**: no PC field has been observed live yet (tickets 04
 | 4/5 Road bumps (off on GC) | wheel entering terrain 25 METAL_GRATE; single below 13 m/s, double above | PC surface id 13 with speed > 23 m/s (the PC FFB rumble case) → **kerb** effect | the PC FFB already has a "rumble on surface X at speed" case; the id meanings differ by build | unconfirmed |
 | 6 Engine Heat | drag engine heat > 0.6 | not found on PC | UG2 drag has engine temperature; the field is unknown | unconfirmed |
 | 7 Gear Grind | `IsGrindingGears` | gear edge `car+0x434` / `HasPendingShift 0x5ECD70`; a drag missed-shift signal for the shift-timing cue | – | unconfirmed |
-| 8 NOS | NOS engage (button + `StartNitrous` succeeds) | NOS-state rising edge (`0x59FA30` stage, HUD `NitrousUpdate 0x4C7B20`) | – | unconfirmed |
+| 8 NOS | NOS engage (button + `StartNitrous` succeeds) | NOS-state rising edge: nitrous start tick `car+0x460` set (`nos.md`) | the PC player's button handler `0x602BD0` calls `StartNitrous 0x59FAF0` on the same button-down + available condition | unconfirmed (static) |
 | 9 EngineRev | rpm/redline during the countdown (race stage 3) | RPM `*(car+0x968)+0x58` while the PC race stage `**0x890118 == 3` (countdown, `pc-tick-hook.md`) | the race-stage value 3 = countdown matches the GC `SetRaceStage(3)` | unconfirmed |
 | 10 Drift | `|slip angle| · speed`, 4 wheels down | `DrivetrainAuxiliary slip3DC/3E0`, `GetSteeringSlip 0x59FA10` × speed → slide | – | unconfirmed |
 | 11 Burnout | burnout flag + Σ per-wheel slip | per-wheel slip and skid, throttle at a low speed → wheelspin | – | unconfirmed |
@@ -324,3 +324,7 @@ None of these are decided here. They are the places where the spec's design diff
   - **When:** the GC plays EngineRev only in the countdown (race stage 3). Ours runs whenever the car is live, as the spec's faint engine texture, and is one of the two effects the countdown keeps.
   - **Shape:** a continuous Car texture (heavy 0.03 at idle to 0.10 near the top, light 0.02 to 0.07) instead of a re-fired (0,45)(.01,1) envelope, so it fades with the other textures and is ducked by impacts.
 - **Countdown (ticket 08).** Only the engine and the baseline play: NOS, the gear knock, the shift-timing cue and every trigger effect are held off (§8, countdown).
+- **NOS (ticket 09).** Kept from the GC: one kick per engage, fired by the button-down that actually starts a burn (the PC handler `0x602BD0` has the same "available, then `StartNitrous`" condition as `RacingJoyHandler`), and nothing while the state is merely held. Deviations:
+  - **Trigger:** polled, not pushed: the rising edge of the nitrous start tick `car+0x460` (`nos.md`). NOS still burning when driving resumes after a pause or focus loss gets no second kick.
+  - **Shape:** the GC NOS envelope `(0,70)(1,1)` at scale 1.9 is a 1.9 s fade, motor on for about 1 s. The MW core's kick is shorter and stronger: heavy motor from 1.0 down to 0.5 over 0.5 s, light motor at 30 % of that, which reads as a shove on a proportional motor.
+  - **Sustain:** the GC has none. The MW core adds a faint texture (heavy 15 %, light 30 %) while the burn runs. It and any running kick stop on the tick the burn ends (button released in burst mode, `nitrousResetMode 0x7FBEDC = 1`, or the charge running out).

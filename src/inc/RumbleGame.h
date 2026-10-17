@@ -85,10 +85,16 @@ struct RumbleUG2Car {
   unsigned char surfaceFlag[2];  // car+0x390/+0x391; the FF stops its effect 9 while either is set
   int           surface[2];      // car+0x394/+0x398 surface ids; 13 + speed above 23 m/s makes the FF rumble
   float         maxRpm;          // *(car+0x20)+0x1F8: the HUD rev gauge's full scale (0x4AA0E0 divides by it); 0 if unread
+  // NOS (ticket 09): the car's nitrous state sits at car+0x40 (docs/research/nos.md)
+  int nosStart;  // car+0x460 (nitrous +0x420): clock tick the burn started; 0 or 0x7FFFFFFF = not burning
+  int nosLeft;   // car+0x45C (nitrous +0x41C): capacity left in ticks, banked when a burn ends
 };
 
-// The core's car snapshot from the raw car. Left at zero until a ticket confirms the signal: onGround, slip, skid and
-// nosEngaged; surface stays -1 until the surface table (ticket 07) maps the UG2 ids.
+// StartNitrous 0x59FAF0 sets the start tick, FinishNitrous 0x592500 clears it; troikoss's IsTickSet
+inline bool RumbleUG2NosEngaged(const RumbleUG2Car& car) { return car.nosStart != 0 && car.nosStart != 0x7FFFFFFF; }
+
+// The core's car snapshot from the raw car. Left at zero until a ticket confirms the signal: onGround, slip and skid;
+// surface stays -1 until the surface table (ticket 07) maps the UG2 ids.
 inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const RumbleUG2Car& car) {
   RumbleCarSnapshot s = {};
   s.state             = state;
@@ -104,6 +110,7 @@ inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const Rumb
     s.load[i]    = car.load[i];
     s.surface[i] = -1;
   }
+  s.nosEngaged = RumbleUG2NosEngaged(car);
   return s;
 }
 
@@ -147,8 +154,15 @@ inline bool RumbleTelemetryFlushDue(double lastFlush, double now) { return now -
 // CSV: one header line, then one line per sampled tick, in this column order.
 inline std::string RumbleTelemetryHeader() {
   return "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
-         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,focused,"
-         "impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue";
+         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,"
+         "nosStart,nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue";
+}
+
+// NOS (ticket 09): the snapshot's flag, then the raw start tick and capacity left it comes from
+inline std::string RumbleTelemetryNos(const RumbleUG2Car& c) {
+  char buf[48];
+  snprintf(buf, sizeof(buf), ",%d,%d,%d", RumbleUG2NosEngaged(c) ? 1 : 0, c.nosStart, c.nosLeft);
+  return buf;
 }
 
 // the focus and every RumbleEvents field, so a detector that fills one shows up without touching the log
@@ -172,8 +186,8 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   line += global(s.globals.hasReplay, s.globals.replay) + ",";
   line += global(s.globals.hasRaceStage, s.globals.raceStage) + ",";
 
-  // the 20 car columns: blank when the reader faulted
-  if (!s.carRead) return line + std::string(19, ',') + RumbleTelemetryEvents(s);
+  // the 23 car columns: blank when the reader faulted
+  if (!s.carRead) return line + std::string(22, ',') + RumbleTelemetryEvents(s);
 
   const RumbleUG2Car& c     = s.car;
   RumbleCarSnapshot   snap  = RumbleMakeCarSnapshot(s.state, c);
@@ -182,5 +196,5 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
            snap.speed, c.speed, c.velocity[0], c.velocity[1], c.velocity[2], c.gear, c.pendingShift ? 1 : 0, c.rpm,
            c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.surface[0], c.surface[1],
            c.surfaceFlag[0], c.surfaceFlag[1]);
-  return line + buf + RumbleTelemetryEvents(s);
+  return line + buf + RumbleTelemetryNos(c) + RumbleTelemetryEvents(s);
 }

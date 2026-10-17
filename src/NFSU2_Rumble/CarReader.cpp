@@ -40,6 +40,9 @@ const uintptr_t kCarSurface     = 0x394;
 const uintptr_t kCarSpeed       = 0x42C;
 const uintptr_t kCarGear        = 0x434;
 const uintptr_t kCarRpm         = 0x440;
+// NOS (ticket 09): the nitrous state at car+0x40 (StartNitrous 0x59FAF0, FinishNitrous 0x592500), docs/research/nos.md
+const uintptr_t kCarNosLeft  = 0x40 + 0x41C;  // capacity left, ticks
+const uintptr_t kCarNosStart = 0x40 + 0x420;  // start tick of the burn, 0 / 0x7FFFFFFF = not burning
 
 // input (MoverInput setters 0x5EB910 / 0x5EB900 / 0x5EB8F0)
 const uintptr_t kInputGas       = 0x20C;
@@ -108,6 +111,8 @@ bool RumbleReadCar(const void* carPtr, RumbleUG2Car& out) {
       out.surfaceFlag[i] = At<unsigned char>(car, kCarSurfaceFlag + i);
       out.surface[i]     = At<int>(car, kCarSurface + 4 * i);
     }
+    out.nosStart = At<int>(car, kCarNosStart);
+    out.nosLeft  = At<int>(car, kCarNosLeft);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return false;
   }
