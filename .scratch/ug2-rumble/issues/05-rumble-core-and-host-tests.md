@@ -11,7 +11,7 @@
 - [x] A header comment names the MW fork commit it was copied from
 - [x] A doctest test exe in the same solution builds and runs on the host
 - [x] Tests use only the core's public interface: a scripted snapshot sequence gives the expected motor levels, the settings scale them, and the defaults equal the MW shipped defaults
-- [ ] The core builds into both the ASI and the test exe (test exe: yes; ASI: left for ticket 03, see Comments)
+- [x] The core builds into both the ASI and the test exe (test exe: yes; ASI: since ticket 03, see Comments)
 
 ## Comments
 
@@ -20,3 +20,4 @@
 - Not built here, as the ticket asks (later tickets): the UG2 detectors (impacts, bumps, gear, NOS, tyres, surfaces, shift-timing cue), the baseline and engine textures, the surface-id wave table, the pad ini key, the telemetry logger. The snapshot (`RumbleCarSnapshot`), events (`RumbleEvents`), game state (`RumbleGameState`) and surface table (`RumbleEffects::SetSurfaceTable`) are the plug-in points.
 - Countdown currently mutes Impacts, Surface and Tyres and keeps Car effects; engine and baseline arrive with tickets 07/08.
 - Deviations from the MW fork, listed in the header comment: events start their pulses before the tick's sample (MW advanced collisions one dt first), trigger levels are mixed every tick even on XInput (the output drops them), and the MW-only blown tyre, engine blown and collision formulas are gone (detectors pass 0-1 strengths).
+- Ticket 03: the ASI (`src/NFSU2_Rumble/NFSU2_Rumble.vcxproj`, in `src/NFSU2_Rumble.sln`) has `src\inc` on its include path, includes `RumbleWin.h` (and so `RumbleCore.h`) from `dllmain.cpp`, links `xinput.lib`, and builds in Debug and Release. It holds one `RumbleWinBackend` and calls `RumbleStopAllPads(backend, settings, true)` on DLL detach when hooked. Box ticked.

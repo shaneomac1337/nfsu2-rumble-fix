@@ -5,6 +5,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NFSU2_Rumble_Tests", "..\tests\NFSU2_Rumble_Tests.vcxproj", "{6D1B7E3A-2F4C-4C8B-9A51-3E0F5B7C2A10}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NFSU2_Rumble", "NFSU2_Rumble\NFSU2_Rumble.vcxproj", "{A3C5E2F1-7B4D-4E9A-8C16-2D0F9B3E5A71}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Win32 = Debug|Win32
@@ -15,6 +17,10 @@ Global
 		{6D1B7E3A-2F4C-4C8B-9A51-3E0F5B7C2A10}.Debug|Win32.Build.0 = Debug|Win32
 		{6D1B7E3A-2F4C-4C8B-9A51-3E0F5B7C2A10}.Release|Win32.ActiveCfg = Release|Win32
 		{6D1B7E3A-2F4C-4C8B-9A51-3E0F5B7C2A10}.Release|Win32.Build.0 = Release|Win32
+		{A3C5E2F1-7B4D-4E9A-8C16-2D0F9B3E5A71}.Debug|Win32.ActiveCfg = Debug|Win32
+		{A3C5E2F1-7B4D-4E9A-8C16-2D0F9B3E5A71}.Debug|Win32.Build.0 = Debug|Win32
+		{A3C5E2F1-7B4D-4E9A-8C16-2D0F9B3E5A71}.Release|Win32.ActiveCfg = Release|Win32
+		{A3C5E2F1-7B4D-4E9A-8C16-2D0F9B3E5A71}.Release|Win32.Build.0 = Release|Win32
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
