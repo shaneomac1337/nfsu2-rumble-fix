@@ -1,0 +1,249 @@
+// Host-side tests for the Car effects (ticket 08): the gear-shift detector, the gear knock presets, the engine texture
+// and the countdown rule. Detectors are driven through RumbleDetectEvents, effects through RumbleEffects::Update.
+#include "doctest.h"
+
+#include "RumbleDetectors.h"
+
+namespace {
+
+const double TICK = 1.0 / 60.0;
+
+// a tick of the player's car in the given raw gear (0 R, 1 N, 2 first ...)
+RumbleDetectorInput InGear(double time, int rawGear, RumbleGameState state = kRumbleDriving) {
+  RumbleUG2Car car = {};
+  car.driverType   = 1;
+  car.velocity[0]  = 20.0f;
+  car.speed        = 20.0f;
+  car.gear         = rawGear;
+
+  RumbleDetectorInput in = {};
+  in.time                = time;
+  in.car                 = car;
+  in.snapshot            = RumbleMakeCarSnapshot(state, car);
+  return in;
+}
+
+}  // namespace
+
+// --- gear-shift detector ---
+
+TEST_CASE("a steady gear never knocks") {
+  RumbleDetectorState d;
+  for (int i = 0; i < 120; i++) CHECK_FALSE(RumbleDetectEvents(d, InGear(i * TICK, 3)).gearShift);
+}
+
+TEST_CASE("an upshift and a downshift each knock once, on the tick the gear changes") {
+  RumbleDetectorState d;
+  RumbleDetectEvents(d, InGear(0.0, 3));
+  CHECK(RumbleDetectEvents(d, InGear(TICK, 4)).gearShift);
+  CHECK_FALSE(RumbleDetectEvents(d, InGear(2 * TICK, 4)).gearShift);
+  CHECK(RumbleDetectEvents(d, InGear(3 * TICK, 3)).gearShift);
+  CHECK_FALSE(RumbleDetectEvents(d, InGear(4 * TICK, 3)).gearShift);
+}
+
+TEST_CASE("shifting into and out of neutral and reverse knocks") {
+  RumbleDetectorState d;
+  RumbleDetectEvents(d, InGear(0.0, 2));                     // first
+  CHECK(RumbleDetectEvents(d, InGear(TICK, 1)).gearShift);      // neutral
+  CHECK(RumbleDetectEvents(d, InGear(2 * TICK, 0)).gearShift);  // reverse
+  CHECK(RumbleDetectEvents(d, InGear(3 * TICK, 2)).gearShift);  // first
+}
+
+TEST_CASE("the first tick, a tick after a pause and a tick after a long gap never knock") {
+  RumbleDetectorState d;
+  CHECK_FALSE(RumbleDetectEvents(d, InGear(0.0, 3)).gearShift);
+  RumbleDetectEvents(d, InGear(TICK, 3, kRumblePaused));
+  CHECK_FALSE(RumbleDetectEvents(d, InGear(2 * TICK, 4)).gearShift);
+  CHECK_FALSE(RumbleDetectEvents(d, InGear(2 * TICK + 0.5, 5)).gearShift);
+}
+
+TEST_CASE("a gear value outside the HUD table neither knocks nor breaks the next edge") {
+  RumbleDetectorState d;
+  RumbleDetectEvents(d, InGear(0.0, 3));
+  CHECK_FALSE(RumbleDetectEvents(d, InGear(TICK, -1)).gearShift);
+  CHECK_FALSE(RumbleDetectEvents(d, InGear(2 * TICK, 3)).gearShift);
+  CHECK(RumbleDetectEvents(d, InGear(3 * TICK, 4)).gearShift);
+}
+
+TEST_CASE("a gear picked in the countdown does not knock when the race starts") {
+  RumbleDetectorState d;
+  RumbleDetectEvents(d, InGear(0.0, 1, kRumbleCountdown));
+  RumbleDetectEvents(d, InGear(TICK, 2, kRumbleCountdown));
+  CHECK_FALSE(RumbleDetectEvents(d, InGear(2 * TICK, 2)).gearShift);
+}
+
+// --- effects ---
+
+namespace {
+
+RumbleCarSnapshot Car(RumbleGameState state = kRumbleDriving) {
+  RumbleCarSnapshot car = {};
+  car.state             = state;
+  car.speed             = 20.0f;
+  car.nWheels           = 4;
+  for (int i = 0; i < 4; i++) car.onGround[i] = true;
+  return car;
+}
+
+RumbleEvents Shift() {
+  RumbleEvents e = {};
+  e.gearShift    = true;
+  return e;
+}
+
+double Share(int level) { return level / 65535.0; }
+
+RumbleLevels Hold(RumbleEffects& fx, const RumbleCarSnapshot& car, double from, double to, const RumbleSettings& s) {
+  RumbleLevels out = {};
+  for (double t = from; t <= to + 1e-9; t += TICK) out = fx.Update(car, RumbleEvents(), t, s);
+  return out;
+}
+
+}  // namespace
+
+// MW fork GearShift presets: heavy, light, right trigger
+TEST_CASE("each GearShift preset knocks with its own strength") {
+  struct Expect {
+    int    preset;
+    double left, right, trigger;
+  } presets[] = {
+      {kShiftOff, 0.0, 0.0, 0.0},       {kShiftLow, 0.3, 0.0, 0.3},       {kShiftMedium, 0.55, 0.15, 0.6},
+      {kShiftStrong, 0.9, 0.45, 0.9}, {kShiftMax, 1.0, 1.0, 1.0},
+  };
+  for (const Expect& p : presets) {
+    CAPTURE(p.preset);
+    RumbleSettings s;
+    s.gearShift = p.preset;
+    RumbleEffects fx;
+    RumbleLevels  out = fx.Update(Car(), Shift(), 0.0, s);
+    CHECK(Share(out.left) == doctest::Approx(p.left).epsilon(0.001));
+    CHECK(Share(out.right) == doctest::Approx(p.right).epsilon(0.001));
+    CHECK(Share(out.rightTrigger) == doctest::Approx(p.trigger).epsilon(0.001));
+    out = Hold(fx, Car(), TICK, 0.3, s);
+    CHECK(out.left == 0);
+    CHECK(out.right == 0);
+  }
+}
+
+TEST_CASE("the gear knock is a Car effect") {
+  RumbleSettings s;
+  s.category[kRumbleCar] = 0.5f;
+  RumbleEffects fx;
+  RumbleLevels  out = fx.Update(Car(), Shift(), 0.0, s);
+  CHECK(Share(out.left) == doctest::Approx(0.55 * 0.5).epsilon(0.001));
+  s.category[kRumbleCar] = 0.0f;
+  RumbleEffects off;
+  out = off.Update(Car(), Shift(), 0.0, s);
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+}
+
+TEST_CASE("the countdown plays no gear knock, NOS or shift-timing cue, on the motors or the triggers") {
+  RumbleSettings    s;
+  RumbleEffects     fx;
+  RumbleCarSnapshot car = Car(kRumbleCountdown);
+  car.speed             = 0.0f;
+  car.gas               = 1.0f;
+  car.nosEngaged        = true;
+  RumbleEvents e        = Shift();
+  e.nosEngage           = true;
+  e.shiftCue            = kShiftCueMiss;
+  RumbleLevels out      = fx.Update(car, e, 0.0, s);
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+  CHECK(out.leftTrigger == 0);
+  CHECK(out.rightTrigger == 0);
+  out = Hold(fx, car, TICK, 1.0, s);
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+  CHECK(out.rightTrigger == 0);
+}
+
+// --- engine texture ---
+
+namespace {
+
+RumbleCarSnapshot Revving(float rpm, RumbleGameState state = kRumbleDriving) {
+  RumbleCarSnapshot car = Car(state);
+  car.rpm               = rpm;
+  car.maxRpm            = 8000.0f;
+  return car;
+}
+
+}  // namespace
+
+TEST_CASE("the engine is a faint texture that grows with RPM") {
+  RumbleSettings s;
+  RumbleEffects  idle, mid, high;
+  RumbleLevels   atIdle = idle.Update(Revving(1000.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   atMid  = mid.Update(Revving(4800.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   atHigh = high.Update(Revving(7800.0f), RumbleEvents(), 0.0, s);
+  CHECK(atIdle.left > 0);
+  CHECK(atMid.left > atIdle.left);
+  CHECK(atHigh.left > atMid.left);
+  CHECK(atHigh.right > atIdle.right);
+  // faint: well under the weakest gear knock (the low preset's 0.3)
+  CHECK(Share(atHigh.left) < 0.15);
+  CHECK(Share(atHigh.right) < 0.15);
+}
+
+TEST_CASE("the engine follows RPM from tick to tick") {
+  RumbleSettings s;
+  RumbleEffects  fx;
+  RumbleLevels   low  = fx.Update(Revving(2000.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   high = fx.Update(Revving(7000.0f), RumbleEvents(), TICK, s);
+  RumbleLevels   back = fx.Update(Revving(2000.0f), RumbleEvents(), 2 * TICK, s);
+  CHECK(high.left > low.left);
+  CHECK(back.left == low.left);
+}
+
+TEST_CASE("the engine is scaled by the Car setting") {
+  RumbleSettings s;
+  RumbleEffects  full;
+  RumbleLevels   atFull = full.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
+  s.category[kRumbleCar] = 0.5f;
+  RumbleEffects half;
+  RumbleLevels  atHalf = half.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
+  CHECK(Share(atHalf.left) == doctest::Approx(Share(atFull.left) * 0.5).epsilon(0.01));
+  s.category[kRumbleCar] = 0.0f;
+  RumbleEffects off;
+  RumbleLevels  atOff = off.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
+  CHECK(atOff.left == 0);
+  CHECK(atOff.right == 0);
+}
+
+TEST_CASE("no engine without a running engine or a known rev range") {
+  RumbleSettings s;
+  RumbleEffects  stalled;
+  RumbleLevels   out = stalled.Update(Revving(0.0f), RumbleEvents(), 0.0, s);
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+  RumbleCarSnapshot unknown = Revving(5000.0f);
+  unknown.maxRpm            = 0.0f;
+  RumbleEffects fx;
+  out = fx.Update(unknown, RumbleEvents(), 0.0, s);
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+}
+
+TEST_CASE("the countdown plays the engine, revving included, but nothing else of the car") {
+  RumbleSettings    s;
+  RumbleEffects     driving, countdown;
+  RumbleLevels      drive = driving.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
+  RumbleCarSnapshot car   = Revving(6000.0f, kRumbleCountdown);
+  car.nosEngaged          = true;
+  RumbleLevels rev        = countdown.Update(car, Shift(), 0.0, s);
+  CHECK(rev.left > 0);
+  CHECK(rev.left == drive.left);
+  CHECK(rev.right == drive.right);
+  CHECK(rev.rightTrigger == 0);
+}
+
+TEST_CASE("the snapshot carries the gauge's full-scale RPM") {
+  RumbleUG2Car car = {};
+  car.rpm          = 4000.0f;
+  car.maxRpm       = 8500.0f;
+  RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleDriving, car);
+  CHECK(s.rpm == doctest::Approx(4000.0f));
+  CHECK(s.maxRpm == doctest::Approx(8500.0f));
+}

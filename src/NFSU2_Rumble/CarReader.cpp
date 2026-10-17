@@ -28,6 +28,7 @@ const uintptr_t kFrameCounter     = 0x7FB724;  // collisionFrame7FB724, bumped o
 
 // car (MoverModeOwner)
 const uintptr_t kCarRaceEntry   = 0x18;
+const uintptr_t kCarTuning      = 0x20;  // physics/tuning info; +0x1F8 = the rev gauge's full scale (HUD 0x4C68D0)
 const uintptr_t kCarDriverType  = 0x24;
 const uintptr_t kCarMoverType   = 0x28;  // 1 = human
 const uintptr_t kCarInput       = 0x30;  // input30 (MoverInput)
@@ -97,6 +98,8 @@ bool RumbleReadCar(const void* carPtr, RumbleUG2Car& out) {
     out.gear         = At<int>(car, kCarGear);
     out.pendingShift = At<int>(shift, 0x48) != 0;
     out.rpm          = At<float>(car, kCarRpm);
+    uintptr_t tuning = At<uintptr_t>(car, kCarTuning);
+    out.maxRpm       = tuning ? At<float>(tuning, 0x1F8) : 0.0f;
     out.gas          = At<float>(input, kInputGas);
     out.handBrake    = At<float>(input, kInputHandBrake);
     out.brake        = At<float>(input, kInputBrake);
