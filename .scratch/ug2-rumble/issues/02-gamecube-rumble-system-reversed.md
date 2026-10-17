@@ -7,8 +7,16 @@
 **Status:** ready-for-agent
 
 - [ ] The GC small-data bases (r13, r2) are set in the `NFSU2_GC` project so that globals decompile by name
-- [ ] Every rumble type is listed with its name (from `RumbleDebugNames`), its settings (`RumbleSettings`) and its envelope (the `*RumbleEnvelope` / `*RumblePoints` tables decoded to time and level)
-- [ ] Every call site of `TriggerPortRumble`, `PortRumble`, `SetRumble` and `Car::MaybeRumble` is listed with the game condition that triggers it and its strength argument
-- [ ] `bRumbleEnabled`, `CanRumble`, `RumbleShutoffTime` and the start/stop ranges explained: how rumble is gated and stopped
-- [ ] Each GC trigger mapped to a candidate PC signal or car-snapshot field, marked confirmed or unconfirmed
-- [ ] A note on whether the GC DWARF data gives a usable `Car` layout that matches the PC offsets
+- [x] Every rumble type is listed with its name (from `RumbleDebugNames`), its settings (`RumbleSettings`) and its envelope (the `*RumbleEnvelope` / `*RumblePoints` tables decoded to time and level)
+- [x] Every call site of `TriggerPortRumble`, `PortRumble`, `SetRumble` and `Car::MaybeRumble` is listed with the game condition that triggers it and its strength argument
+- [x] `bRumbleEnabled`, `CanRumble`, `RumbleShutoffTime` and the start/stop ranges explained: how rumble is gated and stopped
+- [x] Each GC trigger mapped to a candidate PC signal or car-snapshot field, marked confirmed or unconfirmed
+- [x] A note on whether the GC DWARF data gives a usable `Car` layout that matches the PC offsets
+
+## Comments
+
+**2026-10-17 (implementer, branch `ticket/02-gc-rumble`).** Write-up is in `docs/research/gc-rumble.md`. Still open:
+
+- **The r13/r2 box is not ticked: it is done only in a copy.** `D:\GhidraProjects\NFSU2_GC` was locked by another Ghidra MCP process for the whole session (`LockException`, even read-only). `r13 = 0x80474DE0` (`_SDA_BASE_`) and `r2 = 0x80484DE0` (`_SDA2_BASE_`) were set over `0x80003100`-`0x80315207` and saved in a copy of the project (`GC02`, in the agent scratchpad). Someone needs to apply the same two values to the shared project once it is free, then re-run auto-analysis so the r13 xrefs get created.
+- **Every PC mapping is unconfirmed.** Each row in §7 needs a live check on `speed2.exe` (tickets 04 and later).
+- **A few GC field meanings are inferred, not checked in Dolphin:** the impact mass factor, body type 1 = static, the Shock Bottom input `car+0x368`, and the Shock Sway angular-acceleration term.
