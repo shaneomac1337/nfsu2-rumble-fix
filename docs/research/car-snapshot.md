@@ -55,3 +55,9 @@ None yet. Fill in from the test drive (ticket 04 comments): per field confirmed 
 | Grass | |
 | Dirt / gravel | |
 | Metal grate / bridge | |
+
+## 5. Surface ids (ticket 07, static)
+
+The game's surface table is at `0x800F78`: 0x98-byte records, a name pointer, 0, then the id. Ids: 1 ROAD, 2 ROAD_WET, 3 ROAD_DRIFT, 4-6 ROAD_SMOKE_1-3, 7 ROAD_BRIDGE, 8 DIRT, 9 GRAVEL, 10 ROUGH_ROAD, 11 COBBLESTONE, 12 STAIRS, 13 PUDDLE, 14 DEEP_WATER, 15 GRASS, 16 SIDEWALK, 17 WOOD, 18 PLASTIC, 19 GLASS, 20 SOLID_WALL, 21 SEE_THROUGH_WALL, 22 PLANT, 23 POST, 24 PILLAR, 25 METAL_GRATE, 26 METAL, 27 CHAINLINK, 28 CAR.
+
+Evidence that car+0x394/+0x398 hold these ids: the FF code `0x406460` gives `SetSurface` levels to 8 (80), 9 (80), 10 (90), 11 (100), 15 (40, kind 2), 16 (100) and 17 (140), i.e. dirt, gravel, rough road, cobbles, grass, sidewalk and wood, and nothing to the road ids. Its "id 13 above 23 m/s" rumble is therefore a **puddle splash**, not a kerb. The GC build's terrain 25 is METAL_GRATE, as here. There is no kerb surface; ROUGH_ROAD is taken as rumble strips and SIDEWALK as the pavement kerb. The id→class table is `src/inc/RumbleSurfaces.h`; every row is **unconfirmed** until the live drive fills §4. Also unconfirmed: front/rear vs left/right, and that 0 means no contact.

@@ -1,0 +1,281 @@
+// Host-side tests for the surface effects (ticket 07): bumps and landings from wheel-load spikes, kerbs, off-road
+// textures and the baseline. Detectors are driven through RumbleDetectEvents, the textures through RumblePlayer.
+#include "doctest.h"
+
+#include "RumblePlayer.h"
+
+namespace {
+
+const double TICK = 1.0 / 60.0;
+
+// a live tick of the player's car at the given speed (m/s along x), with all four wheel loads at `load`, on raw
+// UG2 surface ids front / rear
+RumbleUG2Car Car(float speed, float load = 0.0f, int surfaceFront = 1, int surfaceRear = 1) {
+  RumbleUG2Car car = {};
+  car.driverType   = 1;
+  car.velocity[0]  = speed;
+  car.speed        = speed;
+  car.gear         = 4;
+  for (int i = 0; i < 4; i++) car.load[i] = load;
+  car.surface[0] = surfaceFront;
+  car.surface[1] = surfaceRear;
+  return car;
+}
+
+RumbleDetectorInput At(double time, const RumbleUG2Car& car, RumbleGameState state = kRumbleDriving) {
+  RumbleDetectorInput in = {};
+  in.time                = time;
+  in.car                 = car;
+  in.snapshot            = RumbleMakeCarSnapshot(state, car);
+  return in;
+}
+
+}  // namespace
+
+// --- bumps and landings ---
+
+TEST_CASE("a wheel-load spike is a bump, smooth driving is not") {
+  RumbleDetectorState d;
+  for (int i = 0; i < 30; i++) CHECK_FALSE(RumbleDetectEvents(d, At(i * TICK, Car(20.0f))).bump);
+  RumbleEvents e = RumbleDetectEvents(d, At(30 * TICK, Car(20.0f, 0.15f)));
+  CHECK(e.bump);
+  CHECK(e.landing == 0.0f);
+}
+
+TEST_CASE("a bigger load spike is a stronger bump, and a big one is a landing") {
+  float last = -1.0f;
+  for (float load = 0.1f; load <= 0.45f; load += 0.1f) {
+    RumbleDetectorState d;
+    RumbleDetectEvents(d, At(0.0, Car(20.0f)));
+    RumbleEvents e = RumbleDetectEvents(d, At(TICK, Car(20.0f, load)));
+    REQUIRE(e.bump);
+    CHECK(e.bumpStrength > last);
+    last = e.bumpStrength;
+  }
+  RumbleDetectorState d;
+  RumbleDetectEvents(d, At(0.0, Car(20.0f)));
+  RumbleEvents e = RumbleDetectEvents(d, At(TICK, Car(20.0f, 1.0f)));  // summed load 4: the game's full jolt
+  CHECK(e.landing == doctest::Approx(1.0f));
+}
+
+TEST_CASE("one spike is one hit, however long it lasts, and the next spike hits again") {
+  RumbleDetectorState d;
+  RumbleDetectEvents(d, At(0.0, Car(20.0f)));
+  int hits = 0;
+  for (int i = 1; i <= 60; i++) hits += RumbleDetectEvents(d, At(i * TICK, Car(20.0f, 0.3f))).bump ? 1 : 0;
+  CHECK(hits == 1);
+  for (int i = 61; i <= 120; i++) RumbleDetectEvents(d, At(i * TICK, Car(20.0f)));
+  CHECK(RumbleDetectEvents(d, At(121 * TICK, Car(20.0f, 0.3f))).bump);
+}
+
+TEST_CASE("load spikes closer than 0.15 s are one hit") {
+  RumbleDetectorState d;
+  RumbleDetectEvents(d, At(0.0, Car(20.0f)));
+  REQUIRE(RumbleDetectEvents(d, At(TICK, Car(20.0f, 0.3f))).bump);
+  RumbleDetectEvents(d, At(2 * TICK, Car(20.0f)));
+  CHECK_FALSE(RumbleDetectEvents(d, At(3 * TICK, Car(20.0f, 0.3f))).bump);
+}
+
+TEST_CASE("a load spike is not a bump when paused, in a replay, or right after a pause") {
+  RumbleDetectorState d;
+  RumbleDetectEvents(d, At(0.0, Car(20.0f)));
+  CHECK_FALSE(RumbleDetectEvents(d, At(TICK, Car(20.0f, 0.3f), kRumblePaused)).bump);
+  CHECK_FALSE(RumbleDetectEvents(d, At(2 * TICK, Car(20.0f, 0.3f), kRumbleReplay)).bump);
+  // the first live tick after the pause has nothing to compare with
+  CHECK_FALSE(RumbleDetectEvents(d, At(3 * TICK, Car(20.0f, 0.3f))).bump);
+}
+
+// --- kerbs ---
+
+namespace {
+
+// UG2 surface ids from the surface table at 0x800F78 (unconfirmed live)
+const int ROAD        = 1;
+const int DIRT        = 8;
+const int GRAVEL      = 9;
+const int ROUGH_ROAD  = 10;  // taken as kerbs and rumble strips
+const int GRASS       = 15;
+const int SIDEWALK    = 16;
+
+// the bump events of driving `seconds` at `speed` on the given surfaces, after a second on plain road
+int Bumps(float speed, int front, int rear, double seconds) {
+  RumbleDetectorState d;
+  double              t = 0.0;
+  for (; t < 1.0; t += TICK) RumbleDetectEvents(d, At(t, Car(speed)));
+  int bumps = 0;
+  for (double end = t + seconds; t < end; t += TICK) bumps += RumbleDetectEvents(d, At(t, Car(speed, 0.0f, front, rear))).bump ? 1 : 0;
+  return bumps;
+}
+
+}  // namespace
+
+TEST_CASE("a kerb is a quick run of hits, and plain road has none") {
+  CHECK(Bumps(20.0f, ROAD, ROAD, 1.0) == 0);
+  int kerb = Bumps(20.0f, ROUGH_ROAD, ROUGH_ROAD, 1.0);
+  CHECK(kerb >= 8);
+  CHECK(kerb <= 20);
+}
+
+TEST_CASE("kerb hits come quicker and harder at speed, and not at a crawl") {
+  CHECK(Bumps(1.0f, ROUGH_ROAD, ROUGH_ROAD, 1.0) == 0);
+  CHECK(Bumps(30.0f, ROUGH_ROAD, ROAD, 1.0) > Bumps(8.0f, ROUGH_ROAD, ROAD, 1.0));
+
+  RumbleDetectorState slow, fast;
+  RumbleDetectEvents(slow, At(0.0, Car(8.0f)));
+  RumbleDetectEvents(fast, At(0.0, Car(30.0f)));
+  RumbleEvents a = RumbleDetectEvents(slow, At(TICK, Car(8.0f, 0.0f, ROUGH_ROAD, ROAD)));
+  RumbleEvents b = RumbleDetectEvents(fast, At(TICK, Car(30.0f, 0.0f, ROUGH_ROAD, ROAD)));
+  REQUIRE(a.bump);
+  REQUIRE(b.bump);
+  CHECK(b.bumpStrength > a.bumpStrength);
+}
+
+TEST_CASE("mounting the pavement knocks once per axle, and driving along it is smooth") {
+  CHECK(Bumps(10.0f, SIDEWALK, ROAD, 1.0) == 1);
+
+  // front axle up, the rear follows 0.25 s later, then both drive along it and come down again
+  RumbleDetectorState d;
+  double              t = 0.0;
+  for (; t < 1.0; t += TICK) RumbleDetectEvents(d, At(t, Car(10.0f)));
+  int up = 0, along = 0, down = 0;
+  for (double end = t + 0.25; t < end; t += TICK) up += RumbleDetectEvents(d, At(t, Car(10.0f, 0.0f, SIDEWALK, ROAD))).bump ? 1 : 0;
+  for (double end = t + 0.25; t < end; t += TICK) up += RumbleDetectEvents(d, At(t, Car(10.0f, 0.0f, SIDEWALK, SIDEWALK))).bump ? 1 : 0;
+  for (double end = t + 2.0; t < end; t += TICK) along += RumbleDetectEvents(d, At(t, Car(10.0f, 0.0f, SIDEWALK, SIDEWALK))).bump ? 1 : 0;
+  for (double end = t + 1.0; t < end; t += TICK) down += RumbleDetectEvents(d, At(t, Car(10.0f, 0.0f, ROAD, ROAD))).bump ? 1 : 0;
+  CHECK(up == 2);
+  CHECK(along == 0);
+  CHECK(down == 1);
+}
+
+// --- textures and the baseline, through the whole player ---
+
+namespace {
+
+struct Pad : RumbleBackend {
+  int  left = 0, right = 0;
+  bool SetMotors(int pad, int l, int r) override {
+    if (pad == 0) {
+      left  = l;
+      right = r;
+    }
+    return true;
+  }
+  bool QueryTriggerPads(double, int&, bool&) override { return false; }
+  void SetTriggerPads(double, double, double, double) override {}
+};
+
+RumbleUG2Sample Sample(double time, const RumbleUG2Car& car, RumbleGameState state = kRumbleDriving) {
+  RumbleUG2Sample s = {};
+  s.time            = time;
+  s.state           = state;
+  s.carRead         = true;
+  s.car             = car;
+  s.focused         = true;
+  return s;
+}
+
+// the loudest motor value (0-1) each side over a stretch of driving
+struct Peak {
+  double left = 0.0, right = 0.0;
+  double Max() const { return left > right ? left : right; }
+};
+
+struct Drive {
+  Pad            pad;
+  RumblePlayer   player{pad};
+  RumbleSettings settings;
+  double         t = 0.0;
+
+  Peak For(double seconds, const RumbleUG2Car& car, RumbleGameState state = kRumbleDriving) {
+    Peak p;
+    for (double end = t + seconds; t < end - 1e-9; t += TICK) {
+      player.Tick(Sample(t, car, state), true, settings, 0);
+      if (pad.left / 65535.0 > p.left) p.left = pad.left / 65535.0;
+      if (pad.right / 65535.0 > p.right) p.right = pad.right / 65535.0;
+    }
+    return p;
+  }
+};
+
+}  // namespace
+
+TEST_CASE("off-road surfaces play a rougher texture than tarmac, growing with speed") {
+  const int offroad[] = {DIRT, GRAVEL, GRASS};
+  for (int id : offroad) {
+    Drive road, slow, fast;
+    Peak  tarmac = road.For(1.0, Car(25.0f, 0.0f, ROAD, ROAD));
+    Peak  gentle = slow.For(1.0, Car(8.0f, 0.0f, id, id));
+    Peak  rough  = fast.For(1.0, Car(25.0f, 0.0f, id, id));
+    CHECK(rough.left > 2.0 * tarmac.left);
+    CHECK(rough.right > 2.0 * tarmac.right);
+    CHECK(rough.Max() > gentle.Max());
+  }
+}
+
+TEST_CASE("the baseline is there whenever a wheel is down, in races and the countdown, and not in menus") {
+  Drive d;
+  CHECK(d.For(0.5, Car(0.0f)).Max() > 0.0);
+  CHECK(d.For(0.5, Car(20.0f)).Max() > 0.0);
+  CHECK(d.For(0.5, Car(0.0f), kRumbleCountdown).Max() > 0.0);
+  d.For(0.1, Car(0.0f), kRumbleMenus);
+  CHECK(d.pad.left == 0);
+  CHECK(d.pad.right == 0);
+}
+
+TEST_CASE("the baseline is never louder than any event") {
+  Drive base;
+  double baseline = base.For(1.0, Car(90.0f)).Max();  // flat out on tarmac
+
+  // the faintest knock: a load spike just over the threshold
+  Drive bump;
+  bump.settings.category[kRumbleImpacts] = 0.0f;
+  bump.For(0.5, Car(0.0f, 0.0f, 0, 0));
+  double knock = bump.For(TICK, Car(0.0f, 0.06f, 0, 0)).Max();
+  CHECK(knock > baseline);
+
+  // the faintest hit: a speed drop just over 4 m/s
+  Drive hit;
+  hit.For(0.5, Car(20.0f, 0.0f, 0, 0));
+  double impact = hit.For(TICK, Car(15.9f, 0.0f, 0, 0)).Max();
+  CHECK(impact > baseline);
+
+  // the faintest kerb knock, at a crawl
+  Drive kerb;
+  kerb.For(0.5, Car(3.5f, 0.0f, 0, 0));
+  double strip = kerb.For(TICK, Car(3.5f, 0.0f, ROUGH_ROAD, 0)).Max();
+  CHECK(strip > baseline);
+}
+
+TEST_CASE("an impact ducks the off-road texture") {
+  Drive d;
+  d.settings.category[kRumbleImpacts] = 0.1f;  // a hit that barely registers on the light motor only
+  Peak gravel = d.For(1.0, Car(25.0f, 0.0f, GRAVEL, GRAVEL));
+  d.For(TICK, Car(19.0f, 0.0f, GRAVEL, GRAVEL));  // hit: 6 m/s lost
+  Peak ducked = d.For(0.3, Car(19.0f, 0.0f, GRAVEL, GRAVEL));
+  CHECK(ducked.left < 0.5 * gravel.left);
+  Peak back = d.For(1.0, Car(19.0f, 0.0f, GRAVEL, GRAVEL));
+  CHECK(back.left > 0.7 * gravel.left);
+}
+
+TEST_CASE("a long stretch off-road fades the texture, which comes back after a spell on tarmac") {
+  Drive d;
+  Peak  start = d.For(1.0, Car(25.0f, 0.0f, GRASS, GRASS));
+  d.For(8.0, Car(25.0f, 0.0f, GRASS, GRASS));
+  Peak faded = d.For(1.0, Car(25.0f, 0.0f, GRASS, GRASS));
+  CHECK(faded.Max() < 0.7 * start.Max());
+  CHECK(faded.Max() > 0.5 * start.Max());
+
+  d.For(3.0, Car(25.0f, 0.0f, 0, 0));  // airborne, no surface: quiet
+  Peak again = d.For(1.0, Car(25.0f, 0.0f, GRASS, GRASS));
+  CHECK(again.Max() > 0.9 * start.Max());
+}
+
+TEST_CASE("the Surface setting scales the textures and the knocks, and 0 turns them off") {
+  Drive full, half, off;
+  half.settings.category[kRumbleSurface] = 0.5f;
+  off.settings.category[kRumbleSurface]  = 0.0f;
+  Peak a = full.For(1.0, Car(25.0f, 0.0f, GRAVEL, GRAVEL));
+  Peak b = half.For(1.0, Car(25.0f, 0.0f, GRAVEL, GRAVEL));
+  CHECK(b.Max() == doctest::Approx(0.5 * a.Max()).epsilon(0.05));
+  CHECK(off.For(1.0, Car(25.0f, 0.0f, ROUGH_ROAD, ROUGH_ROAD)).Max() == 0.0);
+}

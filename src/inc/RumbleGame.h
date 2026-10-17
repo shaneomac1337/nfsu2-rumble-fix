@@ -21,6 +21,7 @@
 #include <string>
 
 #include "RumbleCore.h"
+#include "RumbleSurfaces.h"
 
 // The game-state globals as read this tick. has* is false when the pointer on the way is null; the value is then 0.
 struct RumbleUG2Globals {
@@ -101,6 +102,13 @@ inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const Rumb
   for (int i = 0; i < 4; i++) {
     s.load[i]    = car.load[i];
     s.surface[i] = -1;
+  }
+  // surfaces (ticket 07): the class of each raw id (RumbleSurfaces.h), +0x394 on wheels 0-1 and +0x398 on 2-3 (taken
+  // as front and rear, unconfirmed); a wheel on a surface id other than 0 is on the ground
+  for (int i = 0; i < 4; i++) {
+    int cls      = RumbleUG2SurfaceClassOf(car.surface[i / 2]);
+    s.surface[i] = cls;
+    if (cls != RUMBLE_UG2_SURFACE_NONE) s.onGround[i] = true;
   }
   return s;
 }
