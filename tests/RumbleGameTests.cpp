@@ -189,13 +189,15 @@ TEST_CASE("the telemetry header names every column, in the order of the lines") 
   CHECK(RumbleTelemetryHeader() ==
         "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,focused,"
-        "impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue");
+        "impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
+        ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3");
 }
 
 TEST_CASE("a telemetry line shows the tick, the state with its raw globals and the raw car") {
   CHECK(RumbleTelemetryLine(RacingSample()) ==
         "12.500,4711,0,driving,6,4,0,4,1,5.000,4.900,3.000,-4.000,0.000,3,0,"
-        "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,1,0.000,0.000,0,0.000,0.000,0,0,none");
+        "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,1,0.000,0.000,0,0.000,0.000,0,0,none"
+        ",0,0,0,0,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000");
 }
 
 TEST_CASE("each game state has its own name in the log") {
@@ -246,7 +248,7 @@ TEST_CASE("a telemetry line ends with the focus and the tick's detected events")
   s.events.shiftCue     = kShiftCueMiss;
   std::string line      = RumbleTelemetryLine(s);
   std::string tail      = ",0,0.500,0.250,1,0.750,3.000,1,1,miss";
-  CHECK(line.substr(line.size() - tail.size()) == tail);
+  CHECK(line.find(tail + ",") != std::string::npos);  // the tyre columns follow the events
 }
 
 TEST_CASE("a skipped snapshot still logs the focus and the (empty) events") {
@@ -254,7 +256,7 @@ TEST_CASE("a skipped snapshot still logs the focus and the (empty) events") {
   s.carRead         = false;
   std::string line  = RumbleTelemetryLine(s);
   std::string tail  = ",1,0.000,0.000,0,0.000,0.000,0,0,none";
-  CHECK(line.substr(line.size() - tail.size()) == tail);
+  CHECK(line.find(tail + ",") != std::string::npos);
 }
 
 TEST_CASE("every line has as many columns as the header") {

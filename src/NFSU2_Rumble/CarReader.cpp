@@ -39,6 +39,9 @@ const uintptr_t kCarSurface     = 0x394;
 const uintptr_t kCarSpeed       = 0x42C;
 const uintptr_t kCarGear        = 0x434;
 const uintptr_t kCarRpm         = 0x440;
+// tyres (ticket 10): the car's DrivetrainAuxiliary copy (car+0x40) of each wheel, written by the mover export 0x5A5540
+const uintptr_t kCarWheelGround = 0x390;  // 4 bytes, wheel+0x11C
+const uintptr_t kCarWheelSlip   = 0x3B4;  // 4 x {slip wheel+0x100, skid wheel+0x104}, stride 8
 
 // input (MoverInput setters 0x5EB910 / 0x5EB900 / 0x5EB8F0)
 const uintptr_t kInputGas       = 0x20C;
@@ -104,6 +107,11 @@ bool RumbleReadCar(const void* carPtr, RumbleUG2Car& out) {
     for (int i = 0; i < 2; i++) {
       out.surfaceFlag[i] = At<unsigned char>(car, kCarSurfaceFlag + i);
       out.surface[i]     = At<int>(car, kCarSurface + 4 * i);
+    }
+    for (int i = 0; i < 4; i++) {
+      out.ground[i] = At<unsigned char>(car, kCarWheelGround + i);
+      out.slip[i]   = At<float>(car, kCarWheelSlip + 8 * i);
+      out.skid[i]   = At<float>(car, kCarWheelSlip + 8 * i + 4);
     }
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return false;
