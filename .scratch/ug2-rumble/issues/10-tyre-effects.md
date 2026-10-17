@@ -4,7 +4,7 @@
 
 **Blocked by:** 06.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [ ] Brake and handbrake inputs and per-wheel slip and skid found on the car, confirmed with telemetry and written up
 - [x] These fields added to the car snapshot and the telemetry log
@@ -36,3 +36,5 @@ With `Telemetry=1`, XtendedInput 2.7 and Widescreen Fix, in a quick race on a RW
 8. Check nothing reads all-zero for a whole drive (`mover+0x84` zeroes the copies; unknown when it is set).
 9. Write the results into `docs/research/car-snapshot.md` section 5 and tick the first and last boxes.
 
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

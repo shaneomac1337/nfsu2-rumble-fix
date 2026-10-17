@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The core contains the mixer, ducking, fatigue fade, envelopes, ramps, pulses, shift presets, trigger effects, the XInput output (1 % rounding, send only on change), the WGI trigger backend with auto mode, stop-all and the watchdog
 - [x] It has no MW-specific code (no `IFeedback` vtable, no MW addresses, no Attrib surfaces) and no dependency on XtendedInput's globals
@@ -21,3 +21,5 @@
 - Countdown currently mutes Impacts, Surface and Tyres and keeps Car effects; engine and baseline arrive with tickets 07/08.
 - Deviations from the MW fork, listed in the header comment: events start their pulses before the tick's sample (MW advanced collisions one dt first), trigger levels are mixed every tick even on XInput (the output drops them), and the MW-only blown tyre, engine blown and collision formulas are gone (detectors pass 0-1 strengths).
 - Ticket 03: the ASI (`src/NFSU2_Rumble/NFSU2_Rumble.vcxproj`, in `src/NFSU2_Rumble.sln`) has `src\inc` on its include path, includes `RumbleWin.h` (and so `RumbleCore.h`) from `dllmain.cpp`, links `xinput.lib`, and builds in Debug and Release. It holds one `RumbleWinBackend` and calls `RumbleStopAllPads(backend, settings, true)` on DLL detach when hooked. Box ticked.
+
+- 2026-10-17 (implement-spec): Code complete and merged to `feature/ug2-rumble` (bba6cea). All acceptance criteria met.

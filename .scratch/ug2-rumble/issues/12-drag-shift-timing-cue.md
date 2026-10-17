@@ -4,7 +4,7 @@
 
 **Blocked by:** 08.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [ ] The game's Perfect/Missed shift signal found, confirmed in a drag race and written up
 - [x] A short shift-timing cue plays on Perfect or Missed only, distinct from the normal gear knock
@@ -30,3 +30,5 @@ Implemented on `ticket/12-shift-cue`. RE write-up: `docs/research/drag-shift-tim
 5. Downshift right after a Perfect Shift: no cue.
 6. A circuit race with a manual gearbox: shifting never gives a cue, whatever the timing.
 7. Record anything that disagrees with `docs/research/drag-shift-timing.md` §6 (open questions) there.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

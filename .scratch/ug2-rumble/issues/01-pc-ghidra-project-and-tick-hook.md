@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] An `NFSU2` project exists in the Ghidra projects folder, the exe hash matches the one in the tooling doc, and troikoss's `OriginalSymbols.ld` names are applied
 - [x] `0x406460`, `0x41dfc0` and `0x41e2c0` documented: prologue bytes (safe detour length), callers, calling convention, arguments
@@ -28,3 +28,5 @@
   - that it doesn't fire in an offline pause;
   - whether it fires during replay playback, and the candidate replay flag `**0x8650B8`;
   - what driver type 2 (player record `+0x22c == 3`) is.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

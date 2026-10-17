@@ -4,7 +4,7 @@
 
 **Blocked by:** 01.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] The solution and project build a Win32 `.asi` with the v143 toolset and SDK 10.0, using the same injector and ini libraries as the MW fork
 - [x] On load the ASI reads `[Rumble] Enabled` and `Telemetry`; with `Enabled = 0` it installs nothing
@@ -36,3 +36,5 @@
   8. **Already-hooked path.** Copy `scripts\NFSU2_Rumble.asi` to `scripts\NFSU2_Rumble_B.asi` and start the stock exe. `NFSU2_Rumble.log` should say `hooked` and `NFSU2_Rumble_B.log` should say `not hooked: 0x406460 is already patched by another mod (found E9 ...)`. If the loader loads them the other way round, the two logs swap. Delete the copy and its log afterwards.
   9. Tick box 2 if steps 7 and 8 hold.
 - **Left open.** The detour samples nothing yet. The car snapshot read (with the type-2 double-call dedupe) is ticket 04's `OnTick` in `dllmain.cpp`. The `first tick` line proves the detour runs, not how often it runs. The call-rate checks from ticket 01 still need a live session.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

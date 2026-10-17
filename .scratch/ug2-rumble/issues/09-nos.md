@@ -4,7 +4,7 @@
 
 **Blocked by:** 06.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [ ] The NOS-engaged signal found, confirmed with telemetry and written up. Leads: the nitrous stage computed from the remaining fraction, the HUD nitrous update, and the drivetrain's nitrous elapsed/remaining
 - [x] NOS state added to the car snapshot and the telemetry log
@@ -32,3 +32,5 @@
 8. Free roam: one burst, same as 3.
 9. Replay of a race with NOS: no rumble.
 10. If 3-5 match, tick the first and last boxes. Otherwise record the `nosStart` values seen and reopen the RE.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

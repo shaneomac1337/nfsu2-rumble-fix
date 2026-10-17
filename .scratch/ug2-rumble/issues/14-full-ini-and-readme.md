@@ -4,7 +4,7 @@
 
 **Blocked by:** 07, 08, 09, 10, 11, 12.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The shipped ini has every `[Rumble]` key from MW plus the pad key, with the MW defaults and a comment on each
 - [x] The game's Feedback option has no effect (ADR 0001), and the README says the ini is the only switch
@@ -31,3 +31,5 @@ Implemented on `ticket/14-ini-readme`.
 4. Set `LeftMotorScale = 0`: only the light motor buzzes. Set `SwapMotors = 1`: the heavy feel moves to the other side.
 5. Toggle the pause-menu Feedback option, if the menu shows it, both ways: the rumble doesn't change. Note whether the option is visible.
 6. Check that the README's install steps work on a clean install.
+
+- 2026-10-17 (implement-spec): Code complete and merged to `feature/ug2-rumble` (bba6cea). All acceptance criteria met.

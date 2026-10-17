@@ -4,7 +4,7 @@
 
 **Blocked by:** 04, 05.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] An impact is detected when speed drops by more than 4 m/s, with a 0.15 s minimum gap, and plays an impact pulse scaled by the size of the drop and by the Impacts setting
 - [x] Rumble goes to pad 0 by default; an ini key selects pad 0–3 or the last active pad
@@ -38,3 +38,5 @@
 9. (The ini doesn't read `Impacts` yet. Ticket 14 adds it; the core already applies it, see the host tests.) Set `Pad = 1` with the pad on slot 0: no rumble. Set `Pad = -1` with two pads: the one you last touched rumbles.
 10. In `NFSU2_Rumble_telemetry.csv`, the `impact` column is > 0 exactly on the hit ticks, and `focused` goes 0 while alt-tabbed.
 11. Tick the in-game box when 2–8 hold.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

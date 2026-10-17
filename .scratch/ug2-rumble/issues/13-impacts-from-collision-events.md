@@ -40,3 +40,5 @@
 8. Pause straight after a hit and resume: no stray hit on resume. In instant replay: no rumble.
 9. If `hitInput` is off scale (always tiny or always huge), report the values: the constants `RUMBLE_COLLISION_MIN_INPUT`/`_FULL_INPUT` need recalibrating. If barriers read `object`, report that too.
 10. Tick the in-game box when 3–8 hold.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

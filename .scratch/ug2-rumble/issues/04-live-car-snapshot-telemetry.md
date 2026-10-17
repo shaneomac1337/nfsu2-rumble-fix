@@ -4,7 +4,7 @@
 
 **Blocked by:** 03.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] Each tick logs: time, game state (driving, paused, replay, countdown, menus/FE), device, speed, velocity, gear, pending shift, RPM, throttle, the four wheel loads, the surface ids and their flags
 - [x] Game memory reads are fault-protected: a bad pointer skips the snapshot instead of crashing
@@ -40,3 +40,5 @@
   16. Check the CSV opens in a spreadsheet: one header, every row the same number of columns, and rows appear while the game runs (flush every 0.5 s).
   17. Mark each field in `docs/research/car-snapshot.md` confirmed or wrong, fill the surface table there, and tick the boxes: box 4 from steps 5-11, box 5 from 4 and 12-15, box 6 from 10-11.
 - **Left open.** Boxes 4, 5 and 6 need the drive. `driverType` 2 rows (autopilot after the finish?) would show which tick the frame gate keeps; both calls carry the same car, so either is fine.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

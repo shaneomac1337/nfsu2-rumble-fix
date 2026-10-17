@@ -4,7 +4,7 @@
 
 **Blocked by:** 06, 02.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] Bumps and landings detected from wheel-load spikes, played as pulses scaled by the size of the spike and by the Surface setting
 - [x] Kerbs felt as a quick run of hits, using the surface id resolved in tickets 02 and 04
@@ -38,3 +38,5 @@
 9. Drive through a puddle at speed (id 13 expected): a slow heavy drag.
 10. Check that the axle/side assumption holds: with only the front wheels on grass, `surface0` should change first.
 11. Tick the in-game box when 1, 3, 4 and 6 hold.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

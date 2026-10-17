@@ -4,7 +4,7 @@
 
 **Blocked by:** 06.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] A gear change is detected from the gear field changing and plays the knock from the `GearShift` preset (off, low, medium, strong, max; default medium)
 - [x] An engine texture follows RPM faintly, scaled by the Car setting
@@ -31,3 +31,5 @@ Implemented on `ticket/08-car-effects`. Host tests: `tests/RumbleCarEffectsTests
 6. Set the Car strength to 0 (once ticket 14 parses it, or in a debug build): engine, knocks and NOS all go silent.
 7. Race start: during the countdown, rev the engine. Only the engine hum (and the baseline once ticket 07 lands) is felt; pressing NOS or shifting on the grid gives nothing, and the triggers stay quiet. At GO, a shift knocks normally and no knock fires from a gear picked on the grid.
 8. Pause, replay, menus: no engine hum.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.

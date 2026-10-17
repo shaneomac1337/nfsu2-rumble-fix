@@ -4,7 +4,7 @@
 
 **Blocked by:** 08, 10.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [x] Trigger rumble plays through Windows.Gaming.Input, loaded at runtime
 - [x] `ImpulseTriggers` values: 0 = off, 1 = always, 2 = auto (the default). Auto turns on only with exactly one non-Steam Xbox controller and otherwise falls back to plain rumble
@@ -51,3 +51,5 @@
     `TriggerPedalScaling = 0`: lockup on LT is full strength at a light brake press too.
 11. Quit the game while LT is rumbling: the trigger stops when the process exits.
 12. Tick the last box.
+
+- 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.
