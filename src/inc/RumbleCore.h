@@ -80,7 +80,7 @@ enum RumbleGameState {
   kRumbleMenus,      // FE, garage, car preview
   kRumblePaused,     // also focus lost
   kRumbleReplay,
-  kRumbleCountdown,  // pre-race: Car effects only (engine and baseline come with the UG2 detectors)
+  kRumbleCountdown,  // pre-race: engine and baseline only
   kRumbleDriving,    // races and free roam
 };
 
@@ -100,6 +100,7 @@ struct RumbleCarSnapshot {
   float           slip[RUMBLE_MAX_WHEELS];     // m/s, signed: + wheelspin, - braking
   float           skid[RUMBLE_MAX_WHEELS];     // m/s, lateral
   int             surface[RUMBLE_MAX_WHEELS];  // index into the surface table (RumbleEffects::SetSurfaceTable), -1 none
+  float           maxRpm;  // full scale of the rev range (the rev gauge's top); 0 = unknown, no engine texture
 };
 
 enum RumbleShiftCue {
@@ -245,6 +246,12 @@ const float RUMBLE_SPIN_MIN_SLIP      = 3.0f;  // m/s of wheelspin
 const float RUMBLE_SPIN_FULL_SLIP     = 20.0f;
 const float RUMBLE_SLIDE_MIN_SKID     = 2.0f;  // m/s of lateral tyre speed
 const float RUMBLE_SLIDE_FULL_SKID    = 20.0f;
+// engine texture (not in MW; the GC EngineRev takes rpm / redline over 0.3-0.9): faint at idle, a little more near the
+// top of the rev range, always well under the gear knock
+const float RUMBLE_ENGINE_LOW_REVS  = 0.3f;  // share of the rev range where the engine starts to grow
+const float RUMBLE_ENGINE_HIGH_REVS = 0.9f;  // and where it is at its strongest
+const float RUMBLE_ENGINE_IDLE[2]   = {0.03f, 0.02f};  // heavy, light motor at idle
+const float RUMBLE_ENGINE_TOP[2]    = {0.10f, 0.07f};  // at RUMBLE_ENGINE_HIGH_REVS and above
 
 inline float RumbleClamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 
@@ -431,14 +438,17 @@ class RumbleEffects {
       m.Mixer.AddPulse(kRumbleSurface, m.BumpLeft.GetValue(), m.BumpRight.GetValue());
       m.Mixer.AddPulse(kRumbleSurface, m.LandingLeft.GetValue(), m.LandingRight.GetValue());
       MixTyres(car, dt);
+
+      m.Mixer.AddPulse(kRumbleCar, m.NOSKick.GetValue(), m.NOSKick.GetValue() * 0.3f);
+      m.Mixer.AddTexture(kRumbleCar, m.NOSTexture, car.nosEngaged ? 0.15f : 0.0f, car.nosEngaged ? 0.30f : 0.0f);
+      m.Mixer.AddPulse(kRumbleCar, m.ShiftTick.GetValue() * shift.fLeft, m.ShiftTick.GetValue() * shift.fRight);
+      m.Mixer.AddPulse(kRumbleCar, m.ShiftCueLeft.GetValue(), m.ShiftCueRight.GetValue());
     }
     // the road roll also plays in the countdown: at a standstill it is only the baseline (UG2 surface table)
     MixSurfaces(car, dt);
 
-    m.Mixer.AddPulse(kRumbleCar, m.NOSKick.GetValue(), m.NOSKick.GetValue() * 0.3f);
-    m.Mixer.AddTexture(kRumbleCar, m.NOSTexture, car.nosEngaged ? 0.15f : 0.0f, car.nosEngaged ? 0.30f : 0.0f);
-    m.Mixer.AddPulse(kRumbleCar, m.ShiftTick.GetValue() * shift.fLeft, m.ShiftTick.GetValue() * shift.fRight);
-    m.Mixer.AddPulse(kRumbleCar, m.ShiftCueLeft.GetValue(), m.ShiftCueRight.GetValue());
+    // the countdown plays only these: the engine and the baseline (spec, game-state rules)
+    MixEngine(car);
 
     m.Mixer.Resolve(out.left, out.right);
     float leftTrigger = 0.0f, rightTrigger = 0.0f;
@@ -510,6 +520,18 @@ class RumbleEffects {
     float roadLeft, roadRight;
     m.RoadWave.Sample(dt, roadLeft, roadRight);
     m.Mixer.AddTexture(kRumbleSurface, m.RoadTexture, roadLeft * RUMBLE_SURFACE_WAVE_SCALE, roadRight * RUMBLE_SURFACE_WAVE_SCALE);
+  }
+
+  // engine: a Car texture whose level follows the share of the rev range; off when the engine isn't turning or the
+  // range is unknown
+  void MixEngine(const RumbleCarSnapshot& car) {
+    float left = 0.0f, right = 0.0f;
+    if (car.rpm > 0.0f && car.maxRpm > 0.0f) {
+      float t = RumbleClamp01((car.rpm / car.maxRpm - RUMBLE_ENGINE_LOW_REVS) / (RUMBLE_ENGINE_HIGH_REVS - RUMBLE_ENGINE_LOW_REVS));
+      left    = RUMBLE_ENGINE_IDLE[0] + (RUMBLE_ENGINE_TOP[0] - RUMBLE_ENGINE_IDLE[0]) * t;
+      right   = RUMBLE_ENGINE_IDLE[1] + (RUMBLE_ENGINE_TOP[1] - RUMBLE_ENGINE_IDLE[1]) * t;
+    }
+    m.Mixer.AddTexture(kRumbleCar, m.EngineTexture, left, right);
   }
 
   // lockup, wheelspin and slides; adds their textures to the mixer
@@ -618,7 +640,7 @@ class RumbleEffects {
     if (v > right) right = v;
     v = m.TriggerCue.GetValue() * carScale;
     if (v > right) right = v;
-    rightTrigger = right;
+    rightTrigger = countdown ? 0.0f : right;  // nothing on the triggers in the countdown: engine and baseline only
 
     leftTrigger *= settings.triggerIntensity;
     rightTrigger *= settings.triggerIntensity;
@@ -652,6 +674,7 @@ class RumbleEffects {
     RumbleTextureState LockupTexture;
     RumbleTextureState SpinTexture;
     RumbleTextureState NOSTexture;
+    RumbleTextureState EngineTexture;
     float              fLockupLevel;  // 0-1, this tick
     float              fSpinLevel;
     float              fSlideLevel;

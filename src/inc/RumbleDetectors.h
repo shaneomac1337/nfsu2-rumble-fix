@@ -182,12 +182,39 @@ inline void RumbleDetectKerb(RumbleKerbState& s, const RumbleDetectorInput& in, 
   s.previousTime     = in.time;
 }
 
+// --- Gear shifts (ticket 08): the gear field changing ---
+// Works on the raw gear (car+0x434: 0 R, 1 N, 2 first ... 8 seventh, see docs/research/car-snapshot.md). Any change
+// between two valid gears is a shift, up or down, including into and out of neutral and reverse. A value outside the
+// HUD table (the -1 entry, garbage) is not a gear: it neither knocks nor becomes the gear compared against. Countdown
+// ticks are tracked too, so a gear picked on the grid does not knock on the first driving tick; the core ignores the
+// knock itself in the countdown.
+
+const int RUMBLE_GEAR_RAW_MIN = 0;  // reverse
+const int RUMBLE_GEAR_RAW_MAX = 8;  // seventh
+
+struct RumbleGearState {
+  bool   hasPrevious  = false;
+  int    previousGear = 0;
+  double previousTime = 0.0;
+};
+
+inline void RumbleDetectGearShift(RumbleGearState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
+  int gear = in.car.gear;
+  if (gear < RUMBLE_GEAR_RAW_MIN || gear > RUMBLE_GEAR_RAW_MAX) return;
+  bool recent = s.hasPrevious && in.time - s.previousTime <= RUMBLE_DETECTOR_MAX_GAP && in.time >= s.previousTime;
+  if (recent && gear != s.previousGear) out.gearShift = true;
+  s.hasPrevious  = true;
+  s.previousGear = gear;
+  s.previousTime = in.time;
+}
+
 // --- all detectors ---
 
 struct RumbleDetectorState {
   RumbleImpactState impact;
   RumbleLoadState   load;
   RumbleKerbState   kerb;
+  RumbleGearState   gear;
 };
 
 // forget every previous tick: the game layer calls it when it skips a tick (the reader faulted)
@@ -203,5 +230,6 @@ inline RumbleEvents RumbleDetectEvents(RumbleDetectorState& s, const RumbleDetec
   RumbleDetectImpact(s.impact, in, events);
   RumbleDetectLoadSpike(s.load, in, events);
   RumbleDetectKerb(s.kerb, in, events);
+  RumbleDetectGearShift(s.gear, in, events);
   return events;
 }
