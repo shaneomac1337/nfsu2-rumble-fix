@@ -77,10 +77,10 @@ inline int RumbleUG2SurfaceClassOf(int id) {
 // x max}, x = speed in m/s; channels 0 left low, 1 left high, 2 right low, 3 right high. The core plays the strongest
 // wheel's record per channel at RUMBLE_SURFACE_WAVE_SCALE (0.4).
 //
-// Every class starts at the baseline at a standstill, so the baseline is always there while a wheel is down: tarmac
-// is a steady offset of 0.03 heavy / 0.05 light, rising to 0.08 / 0.17 by 50 km/h (the GC road-noise speed ramp),
-// i.e. at most 3 % / 7 % on the motors, under the weakest event (a 0-strength bump knocks at 28 % / 17.5 %).
-// Off-road, rough and water rise from there with speed to a full, wavy texture.
+// Every class starts from the baseline: tarmac is a steady offset of 0.03 heavy / 0.05 light, rising to 0.08 / 0.17 by
+// 50 km/h (the GC road-noise speed ramp), i.e. at most 3 % / 7 % on the motors, under the weakest event (a 0-strength
+// bump knocks at 28 % / 17.5 %). Off-road, rough and water rise from there with speed to a full, wavy texture. The
+// core fades every roll out at a standstill (RUMBLE_ROAD_FULL_SPEED), so a stopped car plays none of it.
 const RumbleWaveRecord RUMBLE_BASELINE_HEAVY = {0.0f, 0.0f, 0.03f, 0.0f, 0.0f, 0.0f, 0.08f, 13.9f};
 const RumbleWaveRecord RUMBLE_BASELINE_LIGHT = {0.0f, 0.0f, 0.05f, 0.0f, 25.0f, 0.02f, 0.15f, 13.9f};
 const RumbleWaveRecord RUMBLE_NO_WAVE        = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};

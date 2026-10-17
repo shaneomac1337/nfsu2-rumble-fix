@@ -60,7 +60,7 @@ Everything is in the `[Rumble]` section of `NFSU2_Rumble.ini`, next to the ASI. 
 
 Hits briefly duck the textures so they read clearly. A texture that keeps running for several seconds slowly fades so it doesn't numb your hands, and comes back after a short quiet spell.
 
-Rumble plays in races and free roam. During the pre-race countdown only the engine and the baseline play. It stops at once when you pause or the game loses focus (alt-tab). It is off in menus, the garage, the car preview, replays, the pre-race fly-by and intro, and whenever the game's AI drives your car. The motors also stop when the game closes, and a watchdog stops them if the game stops ticking.
+Rumble plays in races and free roam. During the pre-race countdown only the engine and the baseline play, and since the car stands still on the grid that is just the engine. It stops at once when you pause or the game loses focus (alt-tab). It is off in menus, the garage, the car preview, replays, the pre-race fly-by and intro, and whenever the game's AI drives your car. The motors also stop when the game closes, and a watchdog stops them if the game stops ticking.
 
 ## Logs
 

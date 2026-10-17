@@ -29,7 +29,8 @@ Implemented on `ticket/08-car-effects`. Host tests: `tests/RumbleCarEffectsTests
 4. Set `GearShift` to 0, 1, 3, 4 in turn (ini, restart): 0 has no knock, 1 is light-motor-free and weak, 4 is a full-power jolt.
 5. Engine: idle in neutral, then rev to the limiter. A faint hum is felt at idle and grows a little toward the limiter; it never masks a knock or a hit. Check that the hum's top matches the gauge's needle near the top (the `maxRpm` read): if the hum is already at its top at mid-revs or never grows, `*(car+0x20)+0x1F8` is wrong.
 6. Set the Car strength to 0 (once ticket 14 parses it, or in a debug build): engine, knocks and NOS all go silent.
-7. Race start: during the countdown, rev the engine. Only the engine hum (and the baseline once ticket 07 lands) is felt; pressing NOS or shifting on the grid gives nothing, and the triggers stay quiet. At GO, a shift knocks normally and no knock fires from a gear picked on the grid.
+7. Race start: during the countdown, rev the engine. Only the engine hum is felt (the baseline is allowed but silent while the car stands still); pressing NOS or shifting on the grid gives nothing, and the triggers stay quiet. At GO, a shift knocks normally and no knock fires from a gear picked on the grid.
 8. Pause, replay, menus: no engine hum.
 
 - 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.
+- 2026-10-17 (fix/idle-rumble): the engine idle hum is halved (1.5 % heavy / 1 % light) after the first live drive felt idle rumble as too strong; step 7 updated.

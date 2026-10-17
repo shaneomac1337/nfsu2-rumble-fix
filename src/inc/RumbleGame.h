@@ -248,13 +248,12 @@ inline std::string RumbleTelemetryCollisions(const RumbleUG2Sample& s) {
   return buf;
 }
 
-// the levels the pad was left at, in percent, and the path: the last columns, also when the reader faulted
+// the levels the pad was left at, in percent ("-" when not known), and the path: the last columns, also when the
+// reader faulted
 inline std::string RumbleTelemetryOutput(const RumbleUG2Sample& s) {
-  char buf[64];
-  auto pct = [](int v) { return (v * 100 + 32767) / 65535; };
-  snprintf(buf, sizeof(buf), ",%d,%d,%d,%d,%s", pct(s.sent.left), pct(s.sent.right), pct(s.sent.leftTrigger),
-           pct(s.sent.rightTrigger), s.sentTriggers ? "triggers" : "xinput");
-  return buf;
+  auto pct = [](int v) { return v < 0 ? std::string("-") : std::to_string(RumblePercentOf(v)); };
+  return "," + pct(s.sent.left) + "," + pct(s.sent.right) + "," + pct(s.sent.leftTrigger) + "," +
+         pct(s.sent.rightTrigger) + "," + (s.sentTriggers ? "triggers" : "xinput");
 }
 
 inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {

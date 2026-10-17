@@ -350,3 +350,11 @@ TEST_CASE("a telemetry line ends with the levels the pad was left at, in percent
   CHECK(line.substr(line.size() - tail.size()) == tail);
   CHECK(Columns(line) == Columns(RumbleTelemetryHeader()));
 }
+
+TEST_CASE("a level the pad may still hold but that isn't known (waiting for a resend) logs as -, not as 0") {
+  RumbleUG2Sample s = RacingSample();
+  s.sent            = {-1, -1, 0, 0};
+  std::string line  = RumbleTelemetryLine(s);
+  std::string tail  = ",-,-,0,0,xinput";
+  CHECK(line.substr(line.size() - tail.size()) == tail);
+}

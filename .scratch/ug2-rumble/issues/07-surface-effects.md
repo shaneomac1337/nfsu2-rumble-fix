@@ -27,11 +27,11 @@
 
 ### Manual steps (in game, with `Telemetry = 1`)
 
-1. Drive on plain tarmac at 0, 50 and 150 km/h. The pad has a very faint steady hum that gets a little stronger up to 50 km/h. Check the log: on tarmac `surface0`/`surface1` read 1-7. Note the ids for §4 of `docs/research/car-snapshot.md`.
-2. Stop and wait in the pre-race countdown: only the faint hum (and the engine, once ticket 08 lands).
+1. Drive on plain tarmac at 0, 50 and 150 km/h. Stopped, the road plays nothing (only the engine hum); moving, a very faint steady hum gets a little stronger up to 50 km/h. Check the log: on tarmac `surface0`/`surface1` read 1-7. Note the ids for §4 of `docs/research/car-snapshot.md`.
+2. Stop and wait in the pre-race countdown: only the engine hum.
 3. Drive onto grass, dirt and gravel at 30 and 100 km/h. The pad gets clearly rougher than on tarmac, and rougher with speed. Note the ids (expected 15, 8, 9). Stay off-road for 15 s: the texture fades to about 60 % and comes back after a few seconds on tarmac.
 4. Find a kerb or rumble strip (track edges in circuit races) and run along it. Expect a quick run of knocks. Note the ids under it. If it isn't 10, change its row in `RumbleUG2SurfaceClasses`.
-5. Mount a pavement at 30 km/h and come back off: two knocks going up (front, then rear), nothing along it, two coming down. Note the id (expected 16).
+5. Mount a pavement at 30 km/h and come back off: nothing is expected (no surface id marks a pavement kerb, fix/idle-rumble). Note the ids under the car, to find one.
 6. Take a jump and land. Expect a strong thump on landing, and nothing in the air. In the log, check `load0-3` around the landing (are they impulses near 0 between bumps, or loads?), the `landing` and `bump` columns, and what `surface0/1` read in the air (expected 0).
 7. Drive over small bumps and speed humps: light knocks (`bump` = 1), no landings.
 8. Hit a wall on gravel: the texture drops under the hit, then comes back.
@@ -40,3 +40,4 @@
 11. Tick the in-game box when 1, 3, 4 and 6 hold.
 
 - 2026-10-17 (implement-spec): Code-side work merged to `feature/ug2-rumble` (bba6cea), including the code-review fixes. The unchecked boxes above need a human: in-game play-testing or live observation (see the manual steps in earlier comments). Set to resolved once they pass.
+- 2026-10-17 (fix/idle-rumble): after the first live drive, every road roll fades out at a standstill (full by 5 m/s), and surface 16 is plain road, so the pavement knock is gone; the baseline box above now means "present while the car moves". Manual steps 1, 2 and 5 updated. Wheel loads read 0 in game: ticket 15.

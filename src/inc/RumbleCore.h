@@ -452,7 +452,7 @@ class RumbleEffects {
       m.Mixer.AddPulse(kRumbleCar, m.ShiftTick.GetValue() * shift.fLeft, m.ShiftTick.GetValue() * shift.fRight);
       m.Mixer.AddPulse(kRumbleCar, m.ShiftCueLeft.GetValue(), m.ShiftCueRight.GetValue());
     }
-    // the road roll also plays in the countdown: at a standstill it is only the baseline (UG2 surface table)
+    // the road roll also plays in the countdown, but it fades out at a standstill, so on the grid it is silent
     MixSurfaces(car, dt);
 
     // the countdown plays only these: the engine and the baseline (spec, game-state rules)
@@ -703,7 +703,8 @@ const int    RUMBLE_MAX_PADS         = 4;      // XInput user slots
 const double RUMBLE_WATCHDOG_TIMEOUT = 0.25;   // s without a tick before the watchdog stops the motors
 
 // the Xbox motors have 101 levels (0-100 %); round 0-65535 values to them so near-identical values don't cost a call
-inline int RumbleRoundToPercent(int value) { return (value * 100 + 32767) / 65535 * 65535 / 100; }
+inline int RumblePercentOf(int value) { return (value * 100 + 32767) / 65535; }
+inline int RumbleRoundToPercent(int value) { return RumblePercentOf(value) * 65535 / 100; }
 
 // whether output goes through the trigger backend (main motors and triggers) instead of plain XInput
 inline bool RumbleUseTriggerPads(int mode, int padCount, bool steamPad) {
@@ -779,10 +780,10 @@ class RumbleDevice {
     Send(zero, mPad, settings, now);
   }
 
-  // what the pad has now: the last values sent (0 for one not sent yet), and whether they went to the triggers path
+  // what the pad has now: the last values sent, -1 for one that isn't known (not sent yet, or waiting for a resend
+  // after a disconnect or a path switch), and whether they went to the triggers path
   RumbleLevels Sent() const {
-    auto at = [](int v) { return v > 0 ? v : 0; };
-    RumbleLevels sent = {at(mLastLeft), at(mLastRight), at(mLastTriggerLeft), at(mLastTriggerRight)};
+    RumbleLevels sent = {mLastLeft, mLastRight, mLastTriggerLeft, mLastTriggerRight};
     return sent;
   }
   bool SentToTriggers() const { return mOnTriggers; }
