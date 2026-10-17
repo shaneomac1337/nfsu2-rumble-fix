@@ -68,3 +68,35 @@ TEST_CASE("the telemetry log sits next to the ASI log, named after the ASI") {
         "D:\\NFSU2\\scripts\\NFSU2_Rumble_telemetry.csv");
   CHECK(RumbleTelemetryPathFor("D:\\v1.2\\scripts\\NFSU2_Rumble") == "D:\\v1.2\\scripts\\NFSU2_Rumble_telemetry.csv");
 }
+
+TEST_CASE("Pad picks pad 0-3 or -1 for the last active pad, and defaults to pad 0") {
+  CHECK(RumbleReadPad(mINI::INIStructure()) == 0);
+  const char* values[] = {"0", "1", "2", "3", "-1"};
+  int         pads[]   = {0, 1, 2, 3, RUMBLE_PAD_LAST_ACTIVE};
+  for (int i = 0; i < 5; i++) {
+    mINI::INIStructure ini;
+    ini["Rumble"]["Pad"] = values[i];
+    CHECK(RumbleReadPad(ini) == pads[i]);
+  }
+}
+
+TEST_CASE("a Pad value out of range or not a number keeps pad 0") {
+  const char* junk[] = {"4", "-2", "99", "last", ""};
+  for (const char* value : junk) {
+    mINI::INIStructure ini;
+    ini["Rumble"]["Pad"] = value;
+    CHECK(RumbleReadPad(ini) == 0);
+  }
+}
+
+TEST_CASE("the Pad key is read from the ini file") {
+  const char* path = "RumbleConfigTests_pad.ini";
+  {
+    std::ofstream f(path);
+    f << "[Rumble]\nPad = 3\n";
+  }
+  int pad = 0;
+  RumbleLoadSettings(path, &pad);
+  remove(path);
+  CHECK(pad == 3);
+}

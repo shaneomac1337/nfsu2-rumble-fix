@@ -78,6 +78,8 @@
     <ClInclude Include="TickHook.h" />
     <ClInclude Include="CarReader.h" />
     <ClInclude Include="..\inc\RumbleGame.h" />
+    <ClInclude Include="..\inc\RumbleDetectors.h" />
+    <ClInclude Include="..\inc\RumblePlayer.h" />
     <ClInclude Include="..\inc\RumbleCore.h" />
     <ClInclude Include="..\inc\RumbleWin.h" />
     <ClInclude Include="..\inc\RumbleHook.h" />
