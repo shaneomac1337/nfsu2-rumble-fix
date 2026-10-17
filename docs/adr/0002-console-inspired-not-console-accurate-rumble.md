@@ -1,0 +1,3 @@
+# Rumble is console-inspired, not console-accurate
+
+The GameCube USA build (`GUGE69`) ships an unstripped `Speed.elf` with a complete rumble system: named envelopes (Small, Big, Binary, ShockSway, Single/Double road bump, road noise) and trigger sites such as `Car::MaybeRumble` and `TriggerPortRumble`. We reverse it and use it as the reference for which moments rumble and what shape each pulse has, the way the MW fork used the PS2 build. The effects themselves stay ours: the GameCube pad motor is only on or off, so it carries no strengths, and the MW mixer (two motors, trigger rumble, ducking, fatigue fade, the extra kerb, scrape and tyre effects) does better on a modern pad. Deviations from the GameCube behaviour are recorded in the research notes as they are made.
