@@ -21,6 +21,7 @@
 #include <string>
 
 #include "RumbleCore.h"
+#include "RumbleSurfaces.h"
 
 // The game-state globals as read this tick. has* is false when the pointer on the way is null; the value is then 0.
 struct RumbleUG2Globals {
@@ -111,8 +112,8 @@ inline void RumbleMapTyres(const RumbleUG2Car& car, RumbleCarSnapshot& s) {
   }
 }
 
-// The core's car snapshot from the raw car: the tyres come from RumbleMapTyres; surface stays -1 until the surface
-// table (ticket 07) maps the UG2 ids.
+// The core's car snapshot from the raw car: the tyres (and onGround) come from RumbleMapTyres, the surface classes
+// from the raw surface ids (RumbleSurfaces.h).
 inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const RumbleUG2Car& car) {
   RumbleCarSnapshot s = {};
   s.state             = state;
@@ -124,12 +125,12 @@ inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const Rumb
   s.maxRpm    = car.maxRpm;
   s.gear      = car.gear - 1;
   s.nWheels   = 4;
-  for (int i = 0; i < 4; i++) {
-    s.load[i]    = car.load[i];
-    s.surface[i] = -1;
-  }
+  for (int i = 0; i < 4; i++) s.load[i] = car.load[i];
   s.nosEngaged = RumbleUG2NosEngaged(car);
   RumbleMapTyres(car, s);
+  // surfaces (ticket 07): the class of each raw id (RumbleSurfaces.h), +0x394 on wheels 0-1 and +0x398 on 2-3 (taken
+  // as front and rear, unconfirmed); contact comes from the ground bytes (RumbleMapTyres), not from the id
+  for (int i = 0; i < 4; i++) s.surface[i] = RumbleUG2SurfaceClassOf(car.surface[i / 2]);
   return s;
 }
 

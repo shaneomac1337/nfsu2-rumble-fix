@@ -66,6 +66,7 @@
     <ClCompile Include="RumbleDetectorTests.cpp" />
     <ClCompile Include="RumblePlayerTests.cpp" />
     <ClCompile Include="RumbleTyreTests.cpp" />
+    <ClCompile Include="RumbleSurfaceTests.cpp" />
     <ClCompile Include="RumbleCarEffectsTests.cpp" />
     <ClCompile Include="RumbleNosTests.cpp" />
   </ItemGroup>

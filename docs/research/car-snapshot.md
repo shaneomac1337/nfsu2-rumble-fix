@@ -106,3 +106,9 @@ Expected tuning risk: the skid is the contact patch's sideways speed, not a slid
 ### Telemetry
 
 Twelve columns at the end of each line: `ground0-3, slip0-3, skid0-3` (raw, before the reverse flip). Live checks for the test drive: a launch (rear slip > 3 on a RWD car, front on FWD), a panic stop (slip near -speed on locked wheels, `brake` 1, `handBrake` 0), a handbrake turn (`handBrake` 1, rear slip negative, rear skid large), a drift (rear |skid| several m/s), a jump (ground 0 in the air) and reversing (signs).
+
+## 6. Surface ids (ticket 07, static)
+
+The game's surface table is at `0x800F78`: 0x98-byte records, a name pointer, 0, then the id. Ids: 1 ROAD, 2 ROAD_WET, 3 ROAD_DRIFT, 4-6 ROAD_SMOKE_1-3, 7 ROAD_BRIDGE, 8 DIRT, 9 GRAVEL, 10 ROUGH_ROAD, 11 COBBLESTONE, 12 STAIRS, 13 PUDDLE, 14 DEEP_WATER, 15 GRASS, 16 SIDEWALK, 17 WOOD, 18 PLASTIC, 19 GLASS, 20 SOLID_WALL, 21 SEE_THROUGH_WALL, 22 PLANT, 23 POST, 24 PILLAR, 25 METAL_GRATE, 26 METAL, 27 CHAINLINK, 28 CAR.
+
+Evidence that car+0x394/+0x398 hold these ids: the FF code `0x406460` gives `SetSurface` levels to 8 (80), 9 (80), 10 (90), 11 (100), 15 (40, kind 2), 16 (100) and 17 (140), i.e. dirt, gravel, rough road, cobbles, grass, sidewalk and wood, and nothing to the road ids. Its "id 13 above 23 m/s" rumble is therefore a **puddle splash**, not a kerb. The GC build's terrain 25 is METAL_GRATE, as here. There is no kerb surface; ROUGH_ROAD is taken as rumble strips and SIDEWALK as the pavement kerb. The id→class table is `src/inc/RumbleSurfaces.h`; every row is **unconfirmed** until the live drive fills §4. Also unconfirmed: front/rear vs left/right, and that 0 means no contact. The snapshot does not infer contact from the id: `onGround` comes from the ground bytes `car+0x390+i` (§5); an id of 0 only means no surface class (no texture, no kerb knock).
