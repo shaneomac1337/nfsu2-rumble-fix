@@ -85,6 +85,10 @@ struct RumbleUG2Car {
   unsigned char surfaceFlag[2];  // car+0x390/+0x391; the FF stops its effect 9 while either is set
   int           surface[2];      // car+0x394/+0x398 surface ids; 13 + speed above 23 m/s makes the FF rumble
   float         maxRpm;          // *(car+0x20)+0x1F8: the HUD rev gauge's full scale (0x4AA0E0 divides by it); 0 if unread
+  // drag shift timing (ticket 12, docs/research/drag-shift-timing.md); drivetrain = *(*(car+0x34)+0x4C)
+  bool          dragRace;    // 0x4018F0: *(char*)0x89E7D8 || *(int*)0x890108, the flags that pick the drag HUD
+  float         shiftBonus;  // GetShiftBonus 0x5ECEA0: drivetrain+0x68; 1 / 0.85 Perfect, 0.5 Good, 0 Short, -1 Over Rev
+  bool          gearGrind;   // IsGrindingGears 0x5ECE20: drivetrain+0x5C > 0, the HUD's "Missed Shift!"
 };
 
 // The core's car snapshot from the raw car. Left at zero until a ticket confirms the signal: onGround, slip, skid and
@@ -147,7 +151,8 @@ inline bool RumbleTelemetryFlushDue(double lastFlush, double now) { return now -
 // CSV: one header line, then one line per sampled tick, in this column order.
 inline std::string RumbleTelemetryHeader() {
   return "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
-         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,focused,"
+         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,dragRace,"
+         "shiftBonus,gearGrind,focused,"
          "impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue";
 }
 
@@ -172,8 +177,8 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   line += global(s.globals.hasReplay, s.globals.replay) + ",";
   line += global(s.globals.hasRaceStage, s.globals.raceStage) + ",";
 
-  // the 20 car columns: blank when the reader faulted
-  if (!s.carRead) return line + std::string(19, ',') + RumbleTelemetryEvents(s);
+  // the 23 car columns: blank when the reader faulted
+  if (!s.carRead) return line + std::string(22, ',') + RumbleTelemetryEvents(s);
 
   const RumbleUG2Car& c     = s.car;
   RumbleCarSnapshot   snap  = RumbleMakeCarSnapshot(s.state, c);
@@ -182,5 +187,8 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
            snap.speed, c.speed, c.velocity[0], c.velocity[1], c.velocity[2], c.gear, c.pendingShift ? 1 : 0, c.rpm,
            c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.surface[0], c.surface[1],
            c.surfaceFlag[0], c.surfaceFlag[1]);
+  line += buf;
+  // drag shift timing (ticket 12)
+  snprintf(buf, sizeof(buf), ",%d,%.3f,%d", c.dragRace ? 1 : 0, c.shiftBonus, c.gearGrind ? 1 : 0);
   return line + buf + RumbleTelemetryEvents(s);
 }

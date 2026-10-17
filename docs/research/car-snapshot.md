@@ -26,6 +26,9 @@ Date: 2026-10-17. Ticket: `.scratch/ug2-rumble/issues/04-live-car-snapshot-telem
 | Wheel loads ×4 | `car+0x370..+0x37C` (floats) | `0x406460` sums them and jolts above `_clutchReleasedThreshold` (0.05) | unconfirmed (static); which wheel is which is unknown |
 | Surface flags | `car+0x390`, `car+0x391` (bytes) | `0x406460` starts FF effect 9 when both are 0 and stops it when either is set. Meaning unknown | unconfirmed (static) |
 | Surface ids | `car+0x394`, `car+0x398` (int) | `0x406460` maps ids 8-11 and 15-17 to `SetSurface` levels, and rumbles on id **13** above `_forceFeedbackRumbleSpeed` (23 m/s) | unconfirmed (static); meanings and front/rear vs left/right unknown |
+| Drag race | `*(char*)0x89E7D8 \|\| *(int*)0x890108` | `0x4018F0` on `0x89E7A0`; the same two flags pick the drag HUD (`0x4F8BF0`) and gate the shift bonus (`0x5A1700`). Ticket 12, `drag-shift-timing.md` | unconfirmed (static) |
+| Shift bonus | drivetrain `*(*(car+0x34)+0x4C)` `+0x68` (float) | `Car::GetShiftBonus 0x5ECEA0`; written by `CheckPerfectShift 0x5A1700` on a drag upshift: 1 / 0.85 Perfect, 0.5 Good, 0 Short, -1 Over Rev | unconfirmed (static) |
+| Gear grind | drivetrain `+0x5C` (float) `> 0` | `Car::IsGrindingGears 0x5ECE20`; the drag HUD's "Missed Shift!" | unconfirmed (static) |
 
 Not in the snapshot yet (later tickets): NOS state, per-wheel slip and skid, wheels on the ground. The core snapshot leaves them at zero, and its `surface[]` at -1 until ticket 07 maps the UG2 ids into a surface table.
 
@@ -43,7 +46,7 @@ Order: menus, then paused, then replay, then countdown, else driving (`RumbleCla
 
 ## 3. Telemetry log
 
-`Telemetry = 1` writes `<asi name>_telemetry.csv` next to the ASI: a header, then one line per sampled tick, flushed at least every 0.5 s and on DLL detach. Columns: `time` (QPC s), `frame`, `device`, `state`, the raw globals `flow, gameFlow, replay, raceStage` (`-` for a null pointer), then `driverType, speed, speed42C, vx, vy, vz, gear` (raw), `pendingShift, rpm, gas, brake, handBrake, load0-3, surface0, surface1, surfaceFlag0, surfaceFlag1`. When a car pointer is bad, the car columns are empty and `NFSU2_Rumble.log` gets one `snapshot skipped` line.
+`Telemetry = 1` writes `<asi name>_telemetry.csv` next to the ASI: a header, then one line per sampled tick, flushed at least every 0.5 s and on DLL detach. Columns: `time` (QPC s), `frame`, `device`, `state`, the raw globals `flow, gameFlow, replay, raceStage` (`-` for a null pointer), then `driverType, speed, speed42C, vx, vy, vz, gear` (raw), `pendingShift, rpm, gas, brake, handBrake, load0-3, surface0, surface1, surfaceFlag0, surfaceFlag1, dragRace, shiftBonus, gearGrind`, then `focused` and the detected events. When a car pointer is bad, the car columns are empty and `NFSU2_Rumble.log` gets one `snapshot skipped` line.
 
 ## 4. Live results
 

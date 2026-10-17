@@ -188,14 +188,23 @@ RumbleUG2Sample RacingSample() {
 TEST_CASE("the telemetry header names every column, in the order of the lines") {
   CHECK(RumbleTelemetryHeader() ==
         "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
-        "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,focused,"
+        "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,dragRace,"
+        "shiftBonus,gearGrind,focused,"
         "impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue");
 }
 
 TEST_CASE("a telemetry line shows the tick, the state with its raw globals and the raw car") {
   CHECK(RumbleTelemetryLine(RacingSample()) ==
         "12.500,4711,0,driving,6,4,0,4,1,5.000,4.900,3.000,-4.000,0.000,3,0,"
-        "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,1,0.000,0.000,0,0.000,0.000,0,0,none");
+        "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,0,0.000,0,1,0.000,0.000,0,0.000,0.000,0,0,none");
+}
+
+TEST_CASE("the drag shift-timing state is logged after the surface columns") {
+  RumbleUG2Sample s = RacingSample();
+  s.car.dragRace    = true;
+  s.car.shiftBonus  = 0.85f;
+  s.car.gearGrind   = true;
+  CHECK(RumbleTelemetryLine(s).find(",13,8,0,1,1,0.850,1,1,") != std::string::npos);
 }
 
 TEST_CASE("each game state has its own name in the log") {
