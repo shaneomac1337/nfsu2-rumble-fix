@@ -319,3 +319,8 @@ None of these are decided here. They are the places where the spec's design diff
   - **Heavy motor:** the GC has one motor. Above a strength of 0.4 the MW core also plays the Big envelope `(0,255)(.15,255)(.2,120)(1.2,0)` (unused on the GC) on the heavy (left) motor, so a hard hit has weight.
   - **Level:** the strength is a proportional level (times the Impacts setting and Intensity), not on/off above 60/255.
   - **Pause:** running impact pulses stop at once (§8, pause), as the spec asks.
+- **Gear knock (ticket 08).** The GC has no knock on a normal shift, only the Gear Grind type. Ours is the MW knock: a `RumbleRamp` from 1.0 down to the preset's floor over its time, on the heavy and light motors and RT (`GearShift` 0-4, default medium), Car category. Trigger: the raw gear field `car+0x434` changing between two valid values (0 R .. 8 seventh), up or down, including neutral and reverse. Nothing knocks on the first tick, after a pause or a gap over 0.25 s, or in the countdown.
+- **Engine (ticket 08).** Kept from the GC EngineRev: the input is `rpm / redline` over 0.3..0.9 (`maxRpm = *(car+0x20)+0x1F8`, the same offset the GC divides by). Deviations:
+  - **When:** the GC plays EngineRev only in the countdown (race stage 3). Ours runs whenever the car is live, as the spec's faint engine texture, and is one of the two effects the countdown keeps.
+  - **Shape:** a continuous Car texture (heavy 0.03 at idle to 0.10 near the top, light 0.02 to 0.07) instead of a re-fired (0,45)(.01,1) envelope, so it fades with the other textures and is ducked by impacts.
+- **Countdown (ticket 08).** Only the engine and the baseline play: NOS, the gear knock, the shift-timing cue and every trigger effect are held off (§8, countdown).
