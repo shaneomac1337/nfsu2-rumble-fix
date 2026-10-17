@@ -1,0 +1,68 @@
+/*
+// clang-format off
+//
+//    MIT License
+//    Rumble: Copyright (c) 2026 Martin Penkava
+//
+// clang-format on
+*/
+
+// NFSU2_Rumble.ini -> RumbleSettings. The [Rumble] keys follow the MW fork's InitConfig
+// (shaneomac1337/NFS-XtendedInput @ b5aa64c, src/Main.hpp). A key that is missing or not a number keeps the default.
+
+#pragma once
+
+#include <stdlib.h>
+
+#include <mINI/src/mini/ini.h>
+
+#include "RumbleCore.h"
+
+const char* const RUMBLE_INI_NAME = "NFSU2_Rumble.ini";
+
+// a whole number at the start of text, like MW's std::stol, but false instead of throwing when there is none
+inline bool RumbleParseLong(const std::string& text, long& out) {
+  const char* begin = text.c_str();
+  char*       end   = NULL;
+  long        value = strtol(begin, &end, 10);
+  if (end == begin) return false;
+  out = value;
+  return true;
+}
+
+inline void RumbleReadBool(const mINI::INIMap<std::string>& section, const char* key, bool& value) {
+  long number;
+  if (section.has(key) && RumbleParseLong(section.get(key), number)) value = number != 0;
+}
+
+inline RumbleSettings RumbleReadSettings(const mINI::INIStructure& ini) {
+  RumbleSettings settings;
+  if (!ini.has("Rumble")) return settings;
+  const mINI::INIMap<std::string>& rumble = ini.get("Rumble");
+  RumbleReadBool(rumble, "Enabled", settings.enabled);
+  RumbleReadBool(rumble, "Telemetry", settings.telemetry);
+  return settings;
+}
+
+// a missing or unreadable file gives the defaults
+inline RumbleSettings RumbleLoadSettings(const std::string& path) {
+  mINI::INIFile      file(path);
+  mINI::INIStructure ini;
+  file.read(ini);
+  return RumbleReadSettings(ini);
+}
+
+// modulePath with its file name replaced by fileName
+inline std::string RumbleFileNextTo(const std::string& modulePath, const char* fileName) {
+  size_t slash = modulePath.find_last_of("\\/");
+  if (slash == std::string::npos) return fileName;
+  return modulePath.substr(0, slash + 1) + fileName;
+}
+
+// the ASI's path with its extension replaced by .log
+inline std::string RumbleLogPathFor(const std::string& modulePath) {
+  size_t slash = modulePath.find_last_of("\\/");
+  size_t dot   = modulePath.find_last_of('.');
+  if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) return modulePath + ".log";
+  return modulePath.substr(0, dot) + ".log";
+}
