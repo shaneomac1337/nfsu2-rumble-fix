@@ -14,12 +14,13 @@
 
 // Entry point. On load: read [Rumble] from NFSU2_Rumble.ini next to the ASI, and with Enabled = 1 hook the tick.
 // Every outcome is one line in NFSU2_Rumble.log (named after the ASI) next to it. No message boxes.
-// Each sampled tick goes through RumblePlayer (detectors, core, XInput) to the pad; a watchdog thread stops the
+// Each sampled tick goes through RumblePlayer (detectors, core, XInput or Windows.Gaming.Input) to the pad; a watchdog thread stops the
 // motors when the ticks stop or the game loses focus (stop cases: RumblePlayer.h).
 
 #include <stdio.h>
 
 #include "CarReader.h"
+#include "CollisionHook.h"
 #include "RumbleConfig.h"
 #include "RumbleGame.h"
 #include "RumblePlayer.h"
@@ -28,10 +29,44 @@
 
 namespace {
 
-RumbleSettings   gSettings;
-int              gPadSetting = 0;  // [Rumble] Pad: 0-3, or RUMBLE_PAD_LAST_ACTIVE
-RumbleWinBackend gBackend;
-std::string      gLogPath;  // <asi name>.log next to the ASI
+RumbleSettings gSettings;
+int            gPadSetting = 0;  // [Rumble] Pad: 0-3, or RUMBLE_PAD_LAST_ACTIVE
+std::string    gLogPath;  // <asi name>.log next to the ASI
+
+void Log(const std::string& line, bool truncate = false);
+
+// Trigger rumble (ticket 11): RumbleWinBackend, plus one log line whenever the trigger path's answer changes
+// (Windows.Gaming.Input missing, the gamepad count, Steam's virtual pad), so the auto-mode fallback can be checked
+// from the log. Only called under gLock, or from DLL detach.
+class LoggedBackend : public RumbleBackend {
+ public:
+  bool SetMotors(int pad, int left, int right) override { return win_.SetMotors(pad, left, right); }
+
+  bool QueryTriggerPads(double now, int& count, bool& steamPad) override {
+    bool available = win_.QueryTriggerPads(now, count, steamPad);
+    int  key       = available ? count * 2 + (steamPad ? 1 : 0) : -1;
+    if (key != lastKey_) {
+      lastKey_ = key;
+      if (!available)
+        Log("trigger rumble: Windows.Gaming.Input unavailable, plain XInput rumble");
+      else
+        Log("trigger rumble: " + std::to_string(count) + " gamepad(s)" + (steamPad ? " incl. Steam's virtual pad" : "") + ", " +
+            (RumbleUseTriggerPads(gSettings.impulseTriggers, count, steamPad) ? "motors and triggers through Windows.Gaming.Input"
+                                                                              : "plain XInput rumble"));
+    }
+    return available;
+  }
+
+  void SetTriggerPads(double leftMotor, double rightMotor, double leftTrigger, double rightTrigger) override {
+    win_.SetTriggerPads(leftMotor, rightMotor, leftTrigger, rightTrigger);
+  }
+
+ private:
+  RumbleWinBackend win_;
+  int              lastKey_ = -2;  // nothing logged yet
+};
+
+LoggedBackend gBackend;
 bool             gHooked   = false;
 bool             gTickSeen = false;
 
@@ -58,7 +93,7 @@ std::string ModulePath(HMODULE module) {
   return path;
 }
 
-void Log(const std::string& line, bool truncate = false) {
+void Log(const std::string& line, bool truncate) {
   FILE* f = fopen(gLogPath.c_str(), truncate ? "w" : "a");
   if (!f) return;
   fprintf(f, "%s\n", line.c_str());
@@ -104,6 +139,24 @@ void LogFaultOnce(const char* what) {
   Log(std::string("snapshot skipped: ") + what + " (logged once)");
 }
 
+// Collision events (ticket 13). Both hooks run on the game thread, so these need no lock: OnCollision adds every
+// contact on the player's car to gCollisions, and the next sampled tick takes them.
+const void*          gPlayerCar = NULL;  // the car the tick sampled last
+RumbleCollisionFrame gCollisions;
+bool                 gContactSeen = false;
+
+void OnCollision(void* event, const float* impulse, float slideSpeed) {
+  RumbleContactReading contact = {};
+  if (!RumbleReadContact(event, impulse, slideSpeed, gPlayerCar, contact)) return;
+  RumbleAddContact(gCollisions, contact, RumbleGetTime());
+  if (!gContactSeen) {
+    gContactSeen = true;
+    Log(std::string("collision events: first contact on the player's car, ") +
+        RumbleHitKindName(RumbleClassifyContact(contact.otherType, contact.otherNormalZ)) + ", mass " +
+        std::to_string(contact.mass));
+  }
+}
+
 // The game-side tick: runs on the game thread before the original 0x406460. Samples the player's car once per frame
 // (a driver-type-2 car calls it twice) and logs it with Telemetry = 1.
 void OnTick(void* steering, float input, int device) {
@@ -127,6 +180,9 @@ void OnTick(void* steering, float input, int device) {
   sample.carRead = RumbleReadCar(car, sample.car);
   if (!sample.carRead) LogFaultOnce("bad car pointer");
   sample.focused = GameHasFocus();
+  sample.collisions = gCollisions;  // the contacts since the last sampled tick
+  gCollisions       = RumbleCollisionFrame();
+  gPlayerCar        = car;
 
   EnterCriticalSection(&gLock);
   sample.events = gPlayer.Tick(sample, sample.focused, gSettings, TickPad());
@@ -179,8 +235,13 @@ void Init(HMODULE module) {
   gLogPath            = RumbleLogPathFor(asiPath);
   gSettings           = RumbleLoadSettings(RumbleFileNextTo(asiPath, RUMBLE_INI_NAME), &gPadSetting);
 
+  char triggerIntensity[16];
+  snprintf(triggerIntensity, sizeof(triggerIntensity), "%.2f", gSettings.triggerIntensity);
   std::string config = std::string("NFSU2_Rumble: Enabled=") + (gSettings.enabled ? "1" : "0") +
-                       " Telemetry=" + (gSettings.telemetry ? "1" : "0") + " Pad=" + std::to_string(gPadSetting);
+                       " Telemetry=" + (gSettings.telemetry ? "1" : "0") + " Pad=" + std::to_string(gPadSetting) +
+                       " ImpulseTriggers=" + std::to_string(gSettings.impulseTriggers) +
+                       " TriggerIntensity=" + triggerIntensity +
+                       " TriggerPedalScaling=" + (gSettings.triggerPedalScaling ? "1" : "0");
   if (!gSettings.enabled) {
     Log(config + ", nothing installed", true);
     return;
@@ -191,6 +252,11 @@ void Init(HMODULE module) {
   gHooked = RumbleInstallTickHook(&OnTick, result);
   Log(config + ", " + result, true);
   if (gHooked) StartWatchdog(module);
+  if (gHooked) {
+    // without it, impacts keep the speed-drop rule
+    RumbleInstallCollisionHook(&OnCollision, result);
+    Log(result);
+  }
 
   if (gHooked && gSettings.telemetry) {
     std::string path = RumbleTelemetryPathFor(asiPath);

@@ -35,12 +35,40 @@ inline void RumbleReadBool(const mINI::INIMap<std::string>& section, const char*
   if (section.has(key) && RumbleParseLong(section.get(key), number)) value = number != 0;
 }
 
+// a number at the start of text, like MW's std::stof, but false instead of throwing when there is none
+inline bool RumbleParseFloat(const std::string& text, float& out) {
+  const char* begin = text.c_str();
+  char*       end   = NULL;
+  double      value = strtod(begin, &end);
+  if (end == begin) return false;
+  out = (float)value;
+  return true;
+}
+
+// a whole number clamped to [lo, hi], like MW's (int)clampf((float)std::stol(...), lo, hi)
+inline void RumbleReadInt(const mINI::INIMap<std::string>& section, const char* key, int lo, int hi, int& value) {
+  long number;
+  if (!section.has(key) || !RumbleParseLong(section.get(key), number)) return;
+  value = number < lo ? lo : (number > hi ? hi : (int)number);
+}
+
+// a number clamped to [lo, hi], like MW's clampf(std::stof(...), lo, hi)
+inline void RumbleReadFloat(const mINI::INIMap<std::string>& section, const char* key, float lo, float hi, float& value) {
+  float number;
+  if (!section.has(key) || !RumbleParseFloat(section.get(key), number)) return;
+  value = number < lo ? lo : (number > hi ? hi : number);
+}
+
 inline RumbleSettings RumbleReadSettings(const mINI::INIStructure& ini) {
   RumbleSettings settings;
   if (!ini.has("Rumble")) return settings;
   const mINI::INIMap<std::string>& rumble = ini.get("Rumble");
   RumbleReadBool(rumble, "Enabled", settings.enabled);
   RumbleReadBool(rumble, "Telemetry", settings.telemetry);
+  // trigger rumble (ticket 11)
+  RumbleReadInt(rumble, "ImpulseTriggers", kTriggersOff, kTriggerModeCount - 1, settings.impulseTriggers);
+  RumbleReadFloat(rumble, "TriggerIntensity", 0.0f, 2.0f, settings.triggerIntensity);
+  RumbleReadBool(rumble, "TriggerPedalScaling", settings.triggerPedalScaling);
   return settings;
 }
 

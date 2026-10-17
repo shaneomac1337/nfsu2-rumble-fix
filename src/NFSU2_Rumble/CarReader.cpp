@@ -45,6 +45,12 @@ const uintptr_t kCarSurface     = 0x394;
 const uintptr_t kCarSpeed       = 0x42C;
 const uintptr_t kCarGear        = 0x434;
 const uintptr_t kCarRpm         = 0x440;
+// NOS (ticket 09): the nitrous state at car+0x40 (StartNitrous 0x59FAF0, FinishNitrous 0x592500), docs/research/nos.md
+const uintptr_t kCarNosLeft  = 0x40 + 0x41C;  // capacity left, ticks
+const uintptr_t kCarNosStart = 0x40 + 0x420;  // start tick of the burn, 0 / 0x7FFFFFFF = not burning
+// tyres (ticket 10): the car's DrivetrainAuxiliary copy (car+0x40) of each wheel, written by the mover export 0x5A5540
+const uintptr_t kCarWheelGround = 0x390;  // 4 bytes, wheel+0x11C
+const uintptr_t kCarWheelSlip   = 0x3B4;  // 4 x {slip wheel+0x100, skid wheel+0x104}, stride 8
 
 // input (MoverInput setters 0x5EB910 / 0x5EB900 / 0x5EB8F0)
 const uintptr_t kInputGas       = 0x20C;
@@ -112,6 +118,13 @@ bool RumbleReadCar(const void* carPtr, RumbleUG2Car& out) {
     for (int i = 0; i < 2; i++) {
       out.surfaceFlag[i] = At<unsigned char>(car, kCarSurfaceFlag + i);
       out.surface[i]     = At<int>(car, kCarSurface + 4 * i);
+    }
+    out.nosStart = At<int>(car, kCarNosStart);
+    out.nosLeft  = At<int>(car, kCarNosLeft);
+    for (int i = 0; i < 4; i++) {
+      out.ground[i] = At<unsigned char>(car, kCarWheelGround + i);
+      out.slip[i]   = At<float>(car, kCarWheelSlip + 8 * i);
+      out.skid[i]   = At<float>(car, kCarWheelSlip + 8 * i + 4);
     }
     // the drivetrain is `shift` (*(car+0x34)+0x4C); car+0x28 == 1 is already checked by RumbleReadPlayerCar
     out.dragRace   = At<char>(kDragFlag, 0) != 0 || At<int>(kDragFlag2, 0) != 0;

@@ -29,7 +29,9 @@
 
 class RumblePlayer {
  public:
-  explicit RumblePlayer(RumbleBackend& backend) : device_(backend) {}
+  explicit RumblePlayer(RumbleBackend& backend) : device_(backend) {
+    device_.Effects().SetSurfaceTable(RumbleUG2SurfaceWaves, kSurfaceClassCount);  // ticket 07
+  }
 
   // One sampled tick to pad (0-3). focused: the game window is the foreground window. Returns the tick's detected
   // events, for the telemetry log.
@@ -42,6 +44,7 @@ class RumblePlayer {
     RumbleDetectorInput in = {};
     in.time                = sample.time;
     in.car                 = sample.car;
+    in.collisions          = sample.collisions;
     in.snapshot            = RumbleMakeCarSnapshot(focused ? sample.state : kRumblePaused, sample.car);
     RumbleEvents events    = RumbleDetectEvents(detectors_, in);
     device_.Tick(in.snapshot, events, sample.time, settings, pad);

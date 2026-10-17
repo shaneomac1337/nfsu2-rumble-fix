@@ -437,7 +437,6 @@ class RumbleEffects {
 
       m.Mixer.AddPulse(kRumbleSurface, m.BumpLeft.GetValue(), m.BumpRight.GetValue());
       m.Mixer.AddPulse(kRumbleSurface, m.LandingLeft.GetValue(), m.LandingRight.GetValue());
-      MixSurfaces(car, dt);
       MixTyres(car, dt);
 
       m.Mixer.AddPulse(kRumbleCar, m.NOSKick.GetValue(), m.NOSKick.GetValue() * 0.3f);
@@ -445,6 +444,8 @@ class RumbleEffects {
       m.Mixer.AddPulse(kRumbleCar, m.ShiftTick.GetValue() * shift.fLeft, m.ShiftTick.GetValue() * shift.fRight);
       m.Mixer.AddPulse(kRumbleCar, m.ShiftCueLeft.GetValue(), m.ShiftCueRight.GetValue());
     }
+    // the road roll also plays in the countdown: at a standstill it is only the baseline (UG2 surface table)
+    MixSurfaces(car, dt);
 
     // the countdown plays only these: the engine and the baseline (spec, game-state rules)
     MixEngine(car);

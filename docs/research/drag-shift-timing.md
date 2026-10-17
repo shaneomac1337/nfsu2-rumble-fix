@@ -47,7 +47,7 @@ The normal tachometer (`0x4F5100`) also looks up `PerfectShift` and `MissedShift
 - **Perfect**: the raw gear goes up and the bonus is above 0.5, i.e. exactly when the HUD prints "Perfect Shift!". A downshift never cues, even with a stale bonus still stored.
 - **Miss**: the gear grind's rising edge, i.e. when the HUD prints "Missed Shift!".
 - Good, Short and Over Rev stay silent: the spec's cue is for Perfect and Missed only. The normal gear knock (ticket 08) still plays on every gear change; the cue plays on top of it with its own shape (`PerfectShiftPoints`, `MissShiftPoints` in `RumbleCore.h`).
-- Telemetry logs `dragRace, shiftBonus, gearGrind` after the surface columns, and the cue in `shiftCue`.
+- Telemetry logs `dragRace, shiftBonus, gearGrind` between `raceStage` and `driverType`, and the cue in `shiftCue`.
 
 ## 6. Open (needs a drag race)
 

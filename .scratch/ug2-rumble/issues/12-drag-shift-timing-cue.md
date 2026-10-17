@@ -18,7 +18,7 @@ Implemented on `ticket/12-shift-cue`. RE write-up: `docs/research/drag-shift-tim
 
 - Signal found statically (PC `speed2.exe` checked against the GC symbols): the drag HUD `0x4C7090` prints "Perfect Shift!" when the gear changes with the drivetrain's shift bonus (`*(*(car+0x34)+0x4C)+0x68`, `GetShiftBonus 0x5ECEA0`) above 0.5, and "Missed Shift!" when `IsGrindingGears 0x5ECE20` (drivetrain `+0x5C > 0`) turns true. The bonus is only written in drag races (flags `0x89E7D8` / `0x890108`, `0x4018F0`). Texts resolved from `LANGUAGES\English.bin`.
 - Detector `RumbleDetectShiftTiming` (`src/inc/RumbleDetectors.h`): Perfect on an upshift with bonus > 0.5, Miss on the grind's rising edge, drag races only. Good, Short and Over Rev stay silent; downshifts never cue. The gear knock still plays; the cue is the core's existing Perfect / Miss pulse on top of it.
-- Reader: `dragRace`, `shiftBonus`, `gearGrind` in `RumbleUG2Car`, read in `CarReader.cpp`. Telemetry: three new columns after `surfaceFlag1`.
+- Reader: `dragRace`, `shiftBonus`, `gearGrind` in `RumbleUG2Car`, read in `CarReader.cpp`. Telemetry: three new columns between `raceStage` and `driverType` (the other tickets' tests pin the line's tail).
 - First box: found and written up; the "confirmed in a drag race" part stays open. Last box does not apply: a signal exists.
 
 ### Manual steps (drag race, `Telemetry = 1`, manual gearbox)
