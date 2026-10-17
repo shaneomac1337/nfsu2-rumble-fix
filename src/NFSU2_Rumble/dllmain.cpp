@@ -76,12 +76,36 @@ CRITICAL_SECTION gLock;
 volatile LONG    gActivePad = 0;  // the last active pad, kept by the watchdog thread when Pad = -1
 volatile LONG    gQuit      = 0;
 
-// the foreground window belongs to the game's process (alt-tab, a minimised game, a window on top all lose it)
-bool GameHasFocus() {
-  HWND window = GetForegroundWindow();
-  if (!window) return false;
+volatile HWND gGameWindow = NULL;  // found by GameWindow, from either thread
+
+BOOL CALLBACK FindGameWindow(HWND window, LPARAM found) {
   DWORD process = 0;
   GetWindowThreadProcessId(window, &process);
+  if (process != GetCurrentProcessId() || !IsWindowVisible(window) || GetWindow(window, GW_OWNER)) return TRUE;
+  *(HWND*)found = window;
+  return FALSE;
+}
+
+// The game's main window: the topmost visible, unowned top-level window of this process, found once and kept while
+// it stays a visible window. NULL until the game has created it.
+HWND GameWindow() {
+  HWND window = gGameWindow;
+  if (window && IsWindow(window) && IsWindowVisible(window)) return window;
+  window = NULL;
+  EnumWindows(&FindGameWindow, (LPARAM)&window);
+  gGameWindow = window;
+  return window;
+}
+
+// The foreground window is the game window, or one it owns (alt-tab, a minimised game, a window on top all lose it).
+// Before the game window exists: the foreground window belongs to the game's process.
+bool GameHasFocus() {
+  HWND foreground = GetForegroundWindow();
+  if (!foreground) return false;
+  HWND game = GameWindow();
+  if (game) return GetAncestor(foreground, GA_ROOTOWNER) == game;
+  DWORD process = 0;
+  GetWindowThreadProcessId(foreground, &process);
   return process == GetCurrentProcessId();
 }
 
@@ -93,11 +117,16 @@ std::string ModulePath(HMODULE module) {
   return path;
 }
 
+CRITICAL_SECTION gLogLock;  // the game thread and the watchdog thread both log
+
 void Log(const std::string& line, bool truncate) {
+  EnterCriticalSection(&gLogLock);
   FILE* f = fopen(gLogPath.c_str(), truncate ? "w" : "a");
-  if (!f) return;
-  fprintf(f, "%s\n", line.c_str());
-  fclose(f);
+  if (f) {
+    fprintf(f, "%s\n", line.c_str());
+    fclose(f);
+  }
+  LeaveCriticalSection(&gLogLock);
 }
 
 // Telemetry = 1: one CSV line per sampled tick in <asi name>_telemetry.csv, buffered and flushed twice a second.
@@ -137,6 +166,53 @@ void LogFaultOnce(const char* what) {
   if (gFaultLogged) return;
   gFaultLogged = true;
   Log(std::string("snapshot skipped: ") + what + " (logged once)");
+}
+
+// gPlayer's work under gLock. These functions hold no C++ object with a destructor, so a fault inside the player
+// (caught by the __except, no /EHa) skips no destructor and can't leave gLock held. After a fault the motors stop.
+// Each returns false after a fault.
+
+void StopAfterFault(double now) {  // under gLock
+  __try {
+    gPlayer.Stop(now, gSettings);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+  }
+  __try {
+    RumbleStopAllPads(gBackend, gSettings);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+  }
+}
+
+bool TickPlayer(const RumbleUG2Sample& sample, int pad, RumbleEvents& events) {
+  bool ok = true;
+  EnterCriticalSection(&gLock);
+  __try {
+    events = gPlayer.Tick(sample, sample.focused, gSettings, pad);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    ok = false;
+  }
+  if (!ok) StopAfterFault(sample.time);
+  LeaveCriticalSection(&gLock);
+  return ok;
+}
+
+bool WatchdogPlayer(double now, bool focused) {
+  bool ok = true;
+  EnterCriticalSection(&gLock);
+  __try {
+    gPlayer.Watchdog(now, focused, gSettings);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    ok = false;
+  }
+  if (!ok) StopAfterFault(now);
+  LeaveCriticalSection(&gLock);
+  return ok;
+}
+
+volatile LONG gPlayerFaultLogged = 0;
+
+void LogPlayerFaultOnce() {
+  if (InterlockedExchange(&gPlayerFaultLogged, 1) == 0) Log("rumble: a fault in the player, motors stopped (logged once)");
 }
 
 // Collision events (ticket 13). Both hooks run on the game thread, so these need no lock: OnCollision adds every
@@ -184,9 +260,9 @@ void OnTick(void* steering, float input, int device) {
   gCollisions       = RumbleCollisionFrame();
   gPlayerCar        = car;
 
-  EnterCriticalSection(&gLock);
-  sample.events = gPlayer.Tick(sample, sample.focused, gSettings, TickPad());
-  LeaveCriticalSection(&gLock);
+  if (sample.carRead) sample.state = RumbleClassifyDriver(sample.state, sample.car);  // as RumblePlayer plays it
+
+  if (!TickPlayer(sample, TickPad(), sample.events)) LogPlayerFaultOnce();
 
   if (gTelemetryOn) gTelemetry.Write(sample);
 }
@@ -212,9 +288,7 @@ DWORD WINAPI WatchdogThread(LPVOID) {
       picker.Update(pads);
       InterlockedExchange(&gActivePad, picker.Pad(RUMBLE_PAD_LAST_ACTIVE));
     }
-    EnterCriticalSection(&gLock);
-    gPlayer.Watchdog(now, GameHasFocus(), gSettings);
-    LeaveCriticalSection(&gLock);
+    if (!WatchdogPlayer(now, GameHasFocus())) LogPlayerFaultOnce();
   }
   return 0;
 }
@@ -231,6 +305,7 @@ void StartWatchdog(HMODULE module) {
 }
 
 void Init(HMODULE module) {
+  InitializeCriticalSection(&gLogLock);
   std::string asiPath = ModulePath(module);
   gLogPath            = RumbleLogPathFor(asiPath);
   gSettings           = RumbleLoadSettings(RumbleFileNextTo(asiPath, RUMBLE_INI_NAME), &gPadSetting);
@@ -280,7 +355,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     Init(module);
   } else if (reason == DLL_PROCESS_DETACH && gHooked) {
     // don't leave the motors running after the game exits. No gLock: at process exit the other threads are already
-    // gone, possibly holding it.
+    // gone, possibly holding it. The XInput motors of every pad are zeroed on either output path; Windows.Gaming.Input
+    // is not called under the loader lock, so the trigger motors stop when the process releases its gamepads.
     InterlockedExchange(&gQuit, 1);
     RumbleStopAllPads(gBackend, gSettings, true);
     gTelemetry.Flush();
