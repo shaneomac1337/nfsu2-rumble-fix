@@ -100,3 +100,39 @@ TEST_CASE("the Pad key is read from the ini file") {
   remove(path);
   CHECK(pad == 3);
 }
+
+// --- trigger rumble keys (ticket 11), read and clamped like the MW fork's InitConfig ---
+
+TEST_CASE("ImpulseTriggers picks off, always or auto, and out-of-range values clamp like MW") {
+  CHECK(RumbleReadSettings(mINI::INIStructure()).impulseTriggers == kTriggersAuto);
+  const char* values[] = {"0", "1", "2", "-3", "7"};
+  int         modes[]  = {kTriggersOff, kTriggersOn, kTriggersAuto, kTriggersOff, kTriggersAuto};
+  for (int i = 0; i < 5; i++) {
+    mINI::INIStructure ini;
+    ini["Rumble"]["ImpulseTriggers"] = values[i];
+    CHECK(RumbleReadSettings(ini).impulseTriggers == modes[i]);
+  }
+  mINI::INIStructure junk;
+  junk["Rumble"]["ImpulseTriggers"] = "on";
+  CHECK(RumbleReadSettings(junk).impulseTriggers == kTriggersAuto);
+}
+
+TEST_CASE("TriggerIntensity reads a number from 0 to 2") {
+  CHECK(RumbleReadSettings(mINI::INIStructure()).triggerIntensity == 1.0f);
+  const char* values[] = {"0.5", "0", "1.75", "3", "-1", "loud"};
+  float       wanted[] = {0.5f, 0.0f, 1.75f, 2.0f, 0.0f, 1.0f};
+  for (int i = 0; i < 6; i++) {
+    mINI::INIStructure ini;
+    ini["Rumble"]["TriggerIntensity"] = values[i];
+    CHECK(RumbleReadSettings(ini).triggerIntensity == doctest::Approx(wanted[i]));
+  }
+}
+
+TEST_CASE("TriggerPedalScaling = 0 turns pedal scaling off") {
+  CHECK(RumbleReadSettings(mINI::INIStructure()).triggerPedalScaling == true);
+  mINI::INIStructure ini;
+  ini["Rumble"]["TriggerPedalScaling"] = "0";
+  CHECK(RumbleReadSettings(ini).triggerPedalScaling == false);
+  ini["Rumble"]["TriggerPedalScaling"] = "1";
+  CHECK(RumbleReadSettings(ini).triggerPedalScaling == true);
+}
