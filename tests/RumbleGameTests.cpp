@@ -1,0 +1,236 @@
+// Host-side tests for the UG2 game layer's pure decisions: which game state the raw globals mean, which tick of a
+// frame gets the snapshot, how the raw car maps into the core's car snapshot, and what the telemetry log says. No game
+// memory: the tests fill the raw structs the reader would.
+#include "doctest.h"
+
+#include "RumbleGame.h"
+
+namespace {
+
+// a live race frame: in game, game flow live, no replay, race stage RACING
+RumbleUG2Globals Racing() {
+  RumbleUG2Globals g = {};
+  g.flowManager      = 6;
+  g.hasGameFlow      = true;
+  g.gameFlow         = 4;
+  g.hasReplay        = true;
+  g.replay           = 0;
+  g.hasRaceStage     = true;
+  g.raceStage        = 4;
+  return g;
+}
+
+}  // namespace
+
+TEST_CASE("a frame outside RACING is menus, whatever the other globals say") {
+  RumbleUG2Globals g = Racing();
+  g.flowManager      = 3;  // IN_FRONTEND: menus, garage, FE car preview
+  CHECK(RumbleClassifyGameState(g) == kRumbleMenus);
+  g.flowManager = 5;  // LOADING_TRACK
+  CHECK(RumbleClassifyGameState(g) == kRumbleMenus);
+}
+
+TEST_CASE("in game but the game flow is not live means paused, including a missing game-flow object") {
+  RumbleUG2Globals g = Racing();
+  g.gameFlow         = 6;  // pause or in-game menu
+  CHECK(RumbleClassifyGameState(g) == kRumblePaused);
+  g.hasGameFlow = false;  // *0x8900D8 is null
+  g.gameFlow    = 0;
+  CHECK(RumbleClassifyGameState(g) == kRumblePaused);
+}
+
+TEST_CASE("live game flow with a replay frame playing is replay") {
+  RumbleUG2Globals g = Racing();
+  g.replay           = 1;
+  CHECK(RumbleClassifyGameState(g) == kRumbleReplay);
+  g.hasReplay = false;  // no replay object
+  CHECK(RumbleClassifyGameState(g) == kRumbleDriving);
+}
+
+TEST_CASE("the flyby, pre-race and countdown stages are countdown") {
+  RumbleUG2Globals g = Racing();
+  for (int stage = 1; stage <= 3; stage++) {
+    g.raceStage = stage;
+    CHECK(RumbleClassifyGameState(g) == kRumbleCountdown);
+  }
+}
+
+TEST_CASE("any other race stage, or none at all, is driving, so free roam drives") {
+  RumbleUG2Globals g = Racing();
+  g.raceStage        = 0;  // NONE: free roam is expected to look like this (unconfirmed)
+  CHECK(RumbleClassifyGameState(g) == kRumbleDriving);
+  g.raceStage = 7;
+  CHECK(RumbleClassifyGameState(g) == kRumbleDriving);
+  g.hasRaceStage = false;
+  g.raceStage    = 0;
+  CHECK(RumbleClassifyGameState(g) == kRumbleDriving);
+}
+
+TEST_CASE("pause wins over replay and countdown, and the front end wins over everything") {
+  RumbleUG2Globals g = Racing();
+  g.replay           = 1;
+  g.raceStage        = 3;
+  CHECK(RumbleClassifyGameState(g) == kRumbleReplay);
+  g.gameFlow = 6;
+  CHECK(RumbleClassifyGameState(g) == kRumblePaused);
+  g.flowManager = 3;
+  CHECK(RumbleClassifyGameState(g) == kRumbleMenus);
+}
+
+TEST_CASE("a driver-type-2 car ticks twice in a frame but is sampled once") {
+  RumbleFrameGate gate;
+  int             car = 0;
+  CHECK(gate.First(&car, 100));
+  CHECK_FALSE(gate.First(&car, 100));  // the second call, with input 0.0
+  CHECK(gate.First(&car, 101));
+  CHECK_FALSE(gate.First(&car, 101));
+}
+
+TEST_CASE("two human cars in one frame are each sampled") {
+  RumbleFrameGate gate;
+  int             p1 = 0, p2 = 0;
+  CHECK(gate.First(&p1, 7));
+  CHECK(gate.First(&p2, 7));
+  CHECK_FALSE(gate.First(&p1, 7));
+  CHECK_FALSE(gate.First(&p2, 7));
+  CHECK(gate.First(&p1, 8));
+}
+
+TEST_CASE("a frame counter that resets or jumps back still samples") {
+  RumbleFrameGate gate;
+  int             car = 0;
+  CHECK(gate.First(&car, 5000));
+  CHECK(gate.First(&car, 0));  // new race: the counter restarted
+}
+
+namespace {
+
+// a car doing 5 m/s in second gear on two known surface ids
+RumbleUG2Car SecondGear() {
+  RumbleUG2Car c = {};
+  c.driverType   = 1;
+  c.velocity[0]  = 3.0f;
+  c.velocity[1]  = -4.0f;
+  c.velocity[2]  = 0.0f;
+  c.speed        = 4.9f;
+  c.gear         = 3;  // 0 R, 1 N, 2 first, 3 second (HUD gear letters at 0x7F66A4)
+  c.rpm          = 4500.0f;
+  c.gas          = 0.75f;
+  c.brake        = 0.25f;
+  c.handBrake    = 1.0f;
+  c.load[0]      = 0.1f;
+  c.load[1]      = 0.2f;
+  c.load[2]      = 0.3f;
+  c.load[3]      = 0.4f;
+  c.surface[0]   = 13;
+  c.surface[1]   = 8;
+  return c;
+}
+
+}  // namespace
+
+TEST_CASE("the snapshot speed is the length of the velocity vector, as the game's own jolt uses") {
+  RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleDriving, SecondGear());
+  CHECK(s.speed == doctest::Approx(5.0f));
+}
+
+TEST_CASE("the snapshot gear counts forward gears from 1, with neutral 0 and reverse -1") {
+  RumbleUG2Car c = SecondGear();
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, c).gear == 2);
+  c.gear = 1;
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, c).gear == 0);
+  c.gear = 0;
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, c).gear == -1);
+}
+
+TEST_CASE("the snapshot carries the state, pedals, rpm and the four wheel loads") {
+  RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleCountdown, SecondGear());
+  CHECK(s.state == kRumbleCountdown);
+  CHECK(s.rpm == doctest::Approx(4500.0f));
+  CHECK(s.gas == doctest::Approx(0.75f));
+  CHECK(s.brake == doctest::Approx(0.25f));
+  CHECK(s.handBrake == doctest::Approx(1.0f));
+  REQUIRE(s.nWheels == 4);
+  CHECK(s.load[0] == doctest::Approx(0.1f));
+  CHECK(s.load[3] == doctest::Approx(0.4f));
+}
+
+TEST_CASE("surfaces stay unmapped in the snapshot until the surface table exists") {
+  RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleDriving, SecondGear());
+  for (int i = 0; i < 4; i++) CHECK(s.surface[i] == -1);
+  CHECK_FALSE(s.nosEngaged);
+}
+
+namespace {
+
+int Columns(const std::string& line) {
+  int n = 1;
+  for (char c : line) n += c == ',';
+  return n;
+}
+
+RumbleUG2Sample RacingSample() {
+  RumbleUG2Sample s    = {};
+  s.time               = 12.5;
+  s.frame              = 4711;
+  s.device             = 0;
+  s.globals            = Racing();
+  s.state              = RumbleClassifyGameState(s.globals);
+  s.carRead            = true;
+  s.car                = SecondGear();
+  s.car.surfaceFlag[1] = 1;
+  return s;
+}
+
+}  // namespace
+
+TEST_CASE("the telemetry header names every column, in the order of the lines") {
+  CHECK(RumbleTelemetryHeader() ==
+        "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
+        "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1");
+}
+
+TEST_CASE("a telemetry line shows the tick, the state with its raw globals and the raw car") {
+  CHECK(RumbleTelemetryLine(RacingSample()) ==
+        "12.500,4711,0,driving,6,4,0,4,1,5.000,4.900,3.000,-4.000,0.000,3,0,"
+        "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1");
+}
+
+TEST_CASE("each game state has its own name in the log") {
+  RumbleUG2Sample s        = RacingSample();
+  const char*     names[]  = {"menus", "paused", "replay", "countdown", "driving"};
+  RumbleGameState states[] = {kRumbleMenus, kRumblePaused, kRumbleReplay, kRumbleCountdown, kRumbleDriving};
+  for (int i = 0; i < 5; i++) {
+    s.state          = states[i];
+    std::string line = RumbleTelemetryLine(s);
+    CHECK(line.find(std::string(",") + names[i] + ",") != std::string::npos);
+  }
+}
+
+TEST_CASE("a null global pointer logs as -, so it can't be mistaken for a value") {
+  RumbleUG2Sample s      = RacingSample();
+  s.globals.hasGameFlow  = false;
+  s.globals.hasReplay    = false;
+  s.globals.hasRaceStage = false;
+  CHECK(RumbleTelemetryLine(s).find(",6,-,-,-,") != std::string::npos);
+}
+
+TEST_CASE("a skipped snapshot keeps the tick and state but leaves the car columns empty") {
+  RumbleUG2Sample s = RacingSample();
+  s.carRead         = false;
+  std::string line  = RumbleTelemetryLine(s);
+  CHECK(Columns(line) == Columns(RumbleTelemetryHeader()));
+  CHECK(line.find("12.500,4711,0,driving,6,4,0,4,") == 0);
+  CHECK(line.find("4500") == std::string::npos);
+}
+
+TEST_CASE("the log is flushed at least twice a second, so a crash loses at most half a second") {
+  CHECK_FALSE(RumbleTelemetryFlushDue(10.0, 10.2));
+  CHECK(RumbleTelemetryFlushDue(10.0, 10.5));
+  CHECK(RumbleTelemetryFlushDue(10.0, 13.0));
+  CHECK(RumbleTelemetryFlushDue(10.0, 2.0));  // the clock went back: flush rather than wait
+}
+
+TEST_CASE("every line has as many columns as the header") {
+  CHECK(Columns(RumbleTelemetryLine(RacingSample())) == Columns(RumbleTelemetryHeader()));
+}

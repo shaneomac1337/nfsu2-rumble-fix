@@ -66,3 +66,9 @@ inline std::string RumbleLogPathFor(const std::string& modulePath) {
   if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) return modulePath + ".log";
   return modulePath.substr(0, dot) + ".log";
 }
+
+// the ASI's path with its extension replaced by _telemetry.csv (Telemetry = 1)
+inline std::string RumbleTelemetryPathFor(const std::string& modulePath) {
+  std::string log = RumbleLogPathFor(modulePath);
+  return log.substr(0, log.size() - 4) + "_telemetry.csv";
+}
