@@ -227,5 +227,6 @@ TEST_CASE("the telemetry log ends with each wheel's contact, slip and skid") {
 TEST_CASE("a skipped snapshot leaves the tyre columns empty") {
   RumbleUG2Sample s = Drift(0.0, 6.0f);
   s.carRead         = false;
-  CHECK(Tail(RumbleTelemetryLine(s), 17) == ",none" + std::string(12, ','));
+  // the collision columns (ticket 13, last one the slide 0.000) come just before them
+  CHECK(Tail(RumbleTelemetryLine(s), 18) == ",0.000" + std::string(12, ','));
 }

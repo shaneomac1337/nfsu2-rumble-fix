@@ -73,10 +73,13 @@
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="TickHook.cpp" />
     <ClCompile Include="CarReader.cpp" />
+    <ClCompile Include="CollisionHook.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TickHook.h" />
     <ClInclude Include="CarReader.h" />
+    <ClInclude Include="CollisionHook.h" />
+    <ClInclude Include="..\inc\RumbleCollisions.h" />
     <ClInclude Include="..\inc\RumbleGame.h" />
     <ClInclude Include="..\inc\RumbleDetectors.h" />
     <ClInclude Include="..\inc\RumblePlayer.h" />

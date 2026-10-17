@@ -20,6 +20,7 @@
 
 #include <string>
 
+#include "RumbleCollisions.h"
 #include "RumbleCore.h"
 #include "RumbleSurfaces.h"
 
@@ -146,6 +147,7 @@ struct RumbleUG2Sample {
   RumbleUG2Car     car;
   bool             focused;  // the game window was the foreground window
   RumbleEvents     events;   // what the detectors made of this tick
+  RumbleCollisionFrame collisions;  // the contacts on the player's car since the last tick (ticket 13)
 };
 
 inline const char* RumbleShiftCueName(RumbleShiftCue cue) {
@@ -176,6 +178,7 @@ inline std::string RumbleTelemetryHeader() {
   return "time,frame,device,state,flow,gameFlow,replay,raceStage,driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
          "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,"
          "nosStart,nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
+         ",contacts,hitInput,hitKind,slide"
          ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3";
 }
 
@@ -207,6 +210,14 @@ inline std::string RumbleTelemetryEvents(const RumbleUG2Sample& s) {
   return buf;
 }
 
+// the tick's contacts on the player's car (ticket 13), between the event and the tyre columns
+inline std::string RumbleTelemetryCollisions(const RumbleUG2Sample& s) {
+  char                        buf[96];
+  const RumbleCollisionFrame& c = s.collisions;
+  snprintf(buf, sizeof(buf), ",%d,%.3f,%s,%.3f", c.contacts, c.hitInput, RumbleHitKindName(c.hitKind), c.slideSpeed);
+  return buf;
+}
+
 inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   char buf[512];
   auto global = [](bool has, int value) { return has ? std::to_string(value) : std::string("-"); };
@@ -219,7 +230,7 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   line += global(s.globals.hasRaceStage, s.globals.raceStage) + ",";
 
   // the 23 car columns: blank when the reader faulted
-  if (!s.carRead) return line + std::string(22, ',') + RumbleTelemetryEvents(s) + RumbleTelemetryTyres(s);
+  if (!s.carRead) return line + std::string(22, ',') + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) + RumbleTelemetryTyres(s);
 
   const RumbleUG2Car& c     = s.car;
   RumbleCarSnapshot   snap  = RumbleMakeCarSnapshot(s.state, c);
@@ -228,5 +239,5 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
            snap.speed, c.speed, c.velocity[0], c.velocity[1], c.velocity[2], c.gear, c.pendingShift ? 1 : 0, c.rpm,
            c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.surface[0], c.surface[1],
            c.surfaceFlag[0], c.surfaceFlag[1]);
-  return line + buf + RumbleTelemetryNos(c) + RumbleTelemetryEvents(s) + RumbleTelemetryTyres(s);
+  return line + buf + RumbleTelemetryNos(c) + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) + RumbleTelemetryTyres(s);
 }
