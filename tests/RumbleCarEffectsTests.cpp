@@ -205,14 +205,28 @@ TEST_CASE("driving, the running engine shimmers faintly on the light motor at id
   CHECK(atIdle.right < atKnock.right);
 }
 
-TEST_CASE("a stopped car with the engine running shimmers too, outside the countdown") {
-  RumbleSettings    s;
+TEST_CASE("a stopped car with the engine running is silent outside the countdown, even turned all the way up") {
   RumbleCarSnapshot car = Revving(1000.0f);
   car.speed             = 0.0f;
   RumbleEffects fx;
-  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, s);
+  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, Loud());
   CHECK(out.left == 0);
-  CHECK(out.right > 0);
+  CHECK(out.right == 0);
+  out = Hold(fx, car, TICK, 1.0, Loud());
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+}
+
+TEST_CASE("driving off from a stop brings the shimmer in, and stopping again silences it") {
+  RumbleSettings    s;
+  RumbleCarSnapshot stopped = Revving(1000.0f);
+  stopped.speed             = 0.0f;
+  RumbleCarSnapshot rolling = Revving(1000.0f);
+  rolling.speed             = 2.0f;
+  RumbleEffects fx;
+  CHECK(fx.Update(stopped, RumbleEvents(), 0.0, s).right == 0);
+  CHECK(fx.Update(rolling, RumbleEvents(), TICK, s).right > 0);
+  CHECK(fx.Update(stopped, RumbleEvents(), 2 * TICK, s).right == 0);
 }
 
 TEST_CASE("the engine shimmer lasts a long drive, through the fatigue fade, and the heavy motor stays still") {
@@ -254,20 +268,16 @@ TEST_CASE("the redline hint lasts while the revs stay up, through the fatigue fa
   CHECK(end.left == 0);
 }
 
-TEST_CASE("a stopped car revving to the redline outside the countdown only shimmers, even turned all the way up") {
-  RumbleCarSnapshot idling = Revving(1000.0f);
-  idling.speed             = 0.0f;
-  RumbleCarSnapshot car    = Revving(7900.0f);
-  car.speed                = 0.0f;
-  RumbleEffects calm, fx;
-  RumbleLevels  shimmer = calm.Update(idling, RumbleEvents(), 0.0, Loud());
-  RumbleLevels  out     = fx.Update(car, RumbleEvents(), 0.0, Loud());
-  REQUIRE(shimmer.right > 0);
+TEST_CASE("a stopped car revving to the redline outside the countdown is silent, even turned all the way up") {
+  RumbleCarSnapshot car = Revving(7900.0f);
+  car.speed             = 0.0f;
+  RumbleEffects fx;
+  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, Loud());
   CHECK(out.left == 0);
-  CHECK(out.right == shimmer.right);
+  CHECK(out.right == 0);
   out = Hold(fx, car, TICK, 1.0, Loud());
   CHECK(out.left == 0);
-  CHECK(out.right == shimmer.right);
+  CHECK(out.right == 0);
 }
 
 TEST_CASE("no redline hint in a drag race, only the shimmer, even turned all the way up") {
