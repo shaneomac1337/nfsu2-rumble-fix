@@ -102,7 +102,7 @@ TEST_CASE("engaging NOS kicks the pad, then a light-motor sustain while it burns
   int kick = pads.left[0];
   CHECK(kick > 0);
 
-  // well past the kick, still burning: the sustain on the light motor; its heavy share is under the heavy motor's floor
+  // well past the kick, still burning: the sustain on the light motor only
   double t = 2 * TICK;
   for (; t < 1.5; t += TICK) player.Tick(NosSample(t, START), true, s, 0);
   CHECK(pads.left[0] == 0);

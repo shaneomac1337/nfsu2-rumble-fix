@@ -33,14 +33,14 @@ Everything is in the `[Rumble]` section of `NFSU2_Rumble.ini`, next to the ASI. 
 |---|---|---|
 | `Enabled` | 1 | 0 turns the mod off completely, and nothing is hooked. |
 | `Intensity` | 1.0 | Overall strength of all rumble (0.0 - 2.0). |
-| `LeftMotorScale` | 1.0 | Strength of the left, low-frequency (heavy) motor (0.0 - 2.0). |
+| `LeftMotorScale` | 1.0 | Strength of the left, low-frequency (heavy) motor (0.0 - 2.0): the heavy pulses (hits, landings, hard bumps, the NOS kick, the strong and max gear knocks) and the steady roll on off-road and water. |
 | `RightMotorScale` | 1.0 | Strength of the right, high-frequency (light) motor (0.0 - 2.0). |
 | `SwapMotors` | 0 | 1 swaps the left and right motors. |
 | `Impacts` | 1.0 | Wall, car and object hits, and scrapes along barriers (0.0 - 2.0). |
 | `Surface` | 1.0 | Kerbs, bumps, landings, off-road, and the faint road baseline (0.0 - 2.0). |
 | `Tyres` | 1.0 | Brake lockup, wheelspin and slides (0.0 - 2.0). |
 | `Car` | 1.0 | NOS, gear shifts, the drag shift-timing cue and the engine (0.0 - 2.0). |
-| `GearShift` | 2 | Gear change knock: 0 = off, 1 = low, 2 = medium, 3 = strong, 4 = max. |
+| `GearShift` | 2 | Gear change knock: 0 = off, 1 = low (a right-trigger tick only), 2 = medium (a light-motor and right-trigger tick), 3 = strong (adds the heavy motor), 4 = max (everything at full power). |
 | `ImpulseTriggers` | 2 | Trigger rumble (Windows 10 or later): 0 = off, 1 = always, 2 = auto. |
 | `TriggerIntensity` | 1.0 | Strength of the trigger rumble (0.0 - 2.0). |
 | `TriggerPedalScaling` | 1 | 1 = trigger rumble grows with how far the pedal is pressed, 0 = full strength as soon as it is pressed. |
