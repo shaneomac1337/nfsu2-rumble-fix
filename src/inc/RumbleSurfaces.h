@@ -82,8 +82,8 @@ inline int RumbleUG2SurfaceClassOf(int id) {
 //
 // Tarmac and kerbs play the Baseline only: light motor, an offset of 0.20 rising to 0.25 by 50 km/h (the GC road-noise
 // speed ramp) with a faint 25 Hz shimmer, i.e. 8-10 % on the motor, just over the light motor's floor (8 %) and under
-// the weakest event (a 0-strength bump knocks the light motor at 17.5 %). The heavy rolls start at 0.5 (20 %, the
-// heavy floor) so they are felt as soon as the car rolls. The core fades every roll out towards a standstill
+// the weakest event (a 0-strength bump knocks the light motor at 17.5 %). The heavy rolls start at 0.3 (12 %, just over
+// the heavy floor of 10 %) so they are felt as soon as the car rolls. The core fades every roll out towards a standstill
 // (RUMBLE_ROAD_FULL_SPEED) and the motor floor cuts it to 0 on the way, so a stopped car plays none of it.
 const RumbleWaveRecord RUMBLE_BASELINE_LIGHT = {0.0f, 0.0f, 0.20f, 0.0f, 25.0f, 0.02f, 0.25f, 13.9f};
 const RumbleWaveRecord RUMBLE_NO_WAVE        = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
@@ -95,7 +95,7 @@ const RumbleSurfaceWaves RumbleUG2SurfaceWaves[kSurfaceClassCount] = {
     {{RUMBLE_NO_WAVE, RUMBLE_NO_WAVE, RUMBLE_BASELINE_LIGHT, RUMBLE_NO_WAVE}, 4, {}, 0},
     // off-road: a steady heavy roll, and on the light motor a grain with a slow roll wave over it, all growing with
     // speed
-    {{{0.0f, 0.0f, 0.50f, 0.0f, 0.0f, 0.0f, 0.75f, 30.0f},
+    {{{0.0f, 0.0f, 0.30f, 0.0f, 0.0f, 0.0f, 0.75f, 30.0f},
       RUMBLE_NO_WAVE,
       {18.0f, 0.05f, 0.25f, 0.0f, 32.0f, 0.20f, 0.45f, 30.0f},
       {8.0f, 0.03f, 0.0f, 0.0f, 14.0f, 0.15f, 0.0f, 30.0f}},
@@ -103,7 +103,7 @@ const RumbleSurfaceWaves RumbleUG2SurfaceWaves[kSurfaceClassCount] = {
     // rough: a quick rattle on the light motor only
     {{RUMBLE_NO_WAVE, RUMBLE_NO_WAVE, {25.0f, 0.05f, 0.28f, 0.0f, 45.0f, 0.25f, 0.45f, 30.0f}, RUMBLE_NO_WAVE}, 4, {}, 0},
     // water: a steady heavy drag; the baseline and the slow wave of the water on the light motor
-    {{{0.0f, 0.0f, 0.50f, 0.0f, 0.0f, 0.0f, 0.85f, 30.0f},
+    {{{0.0f, 0.0f, 0.30f, 0.0f, 0.0f, 0.0f, 0.85f, 30.0f},
       RUMBLE_NO_WAVE,
       RUMBLE_BASELINE_LIGHT,
       {3.0f, 0.03f, 0.0f, 0.0f, 5.0f, 0.15f, 0.0f, 30.0f}},

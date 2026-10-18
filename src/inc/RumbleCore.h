@@ -151,8 +151,10 @@ const float RUMBLE_FATIGUE_RAMP  = 5.0f;
 const float RUMBLE_FATIGUE_FLOOR = 0.6f;
 const float RUMBLE_FATIGUE_RESET = 2.5f;
 // motor floor: below it a motor barely spins, so the mixer plays 0 instead. Heavy (left) motor, light (right) motor,
-// as fractions of full; provisional until the calibration tool measures a pad. The triggers have no floor.
-const float RUMBLE_MOTOR_FLOOR[2] = {0.20f, 0.08f};
+// as fractions of full, from the calibration tool (ticket 01): on the maintainer's pad both motors make sound from 2 %,
+// the heavy one is a clear rumble from 10 %, and the light one shimmers below about 20 %, which is the faint hiss the
+// Baseline wants, so its floor stays at 8 %. The triggers have no floor.
+const float RUMBLE_MOTOR_FLOOR[2] = {0.10f, 0.08f};
 
 // heavy motor, light motor, right impulse trigger, length in seconds
 struct RumbleShiftFeel {
