@@ -162,8 +162,8 @@ struct RumbleShiftFeel {
 };
 const RumbleShiftFeel RumbleShiftFeels[kShiftPresetCount] = {
     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f},     // off
-    {0.3f, 0.0f, 0.3f, 0.1f, 0.6f},     // low
-    {0.55f, 0.15f, 0.6f, 0.12f, 0.6f},  // medium
+    {0.0f, 0.0f, 0.3f, 0.1f, 0.6f},     // low: the trigger only
+    {0.0f, 0.35f, 0.6f, 0.12f, 0.6f},   // medium: a crisp light-motor tick, no heavy thud; still felt without trigger motors
     {0.9f, 0.45f, 0.9f, 0.16f, 0.6f},   // strong
     {1.0f, 1.0f, 1.0f, 0.22f, 0.8f},    // max
 };
@@ -504,9 +504,11 @@ class RumbleEffects {
       if (strength > 0.4f) m.LandingLeft.Start(BigRumblePoints, _countof(BigRumblePoints), strength);
     }
     if (e.bump) {
-      float strength = 0.35f + 0.65f * RumbleClamp01(e.bumpStrength);
-      m.BumpLeft.Start(BumpPoints, _countof(BumpPoints), strength * 0.8f);
+      // every bump ticks the light motor; the heavy motor joins only for hard ones, so a kerb strip doesn't machine-gun it
+      float bump     = RumbleClamp01(e.bumpStrength);
+      float strength = 0.35f + 0.65f * bump;
       m.BumpRight.Start(BumpPoints, _countof(BumpPoints), strength * 0.5f);
+      if (bump > 0.3f) m.BumpLeft.Start(BumpPoints, _countof(BumpPoints), strength * 0.8f);
     }
     if (e.nosEngage && car.nosEngaged) m.NOSKick.Start(1.0f, 0.5f, 0.5f);                   // PS2: 2 s, shortened
     if (e.gearShift && shift.fTime > 0.0f) m.ShiftTick.Start(1.0f, shift.fFloor, shift.fTime);  // PS2 uses 0.4 for 0.5 s
