@@ -199,24 +199,20 @@ TEST_CASE("the countdown ignores hits and bumps") {
 // --- mixing ---
 
 TEST_CASE("an impact ducks the textures") {
-  RumbleSettings s;
-  // turned up so the NOS sustain's heavy share stays above the heavy motor's floor even when ducked
-  s.intensity            = 2.0f;
-  s.leftMotorScale       = 2.0f;
-  s.category[kRumbleCar] = 2.0f;
+  RumbleSettings    s;
   RumbleEffects     fx;
   RumbleCarSnapshot car = Driving();
-  car.nosEngaged        = true;  // the NOS sustain texture
+  car.nosEngaged        = true;  // the NOS sustain texture, light motor
   RumbleLevels plain    = fx.Update(car, NoEvents(), 0.0, s);
-  REQUIRE(plain.left > 0);
+  REQUIRE(plain.right > 0);
 
-  RumbleLevels ducked = fx.Update(car, Hit(0.1f), TICK, s);  // a light hit: light motor pulse only
-  CHECK(ducked.left > 0);
-  CHECK(ducked.left < plain.left);  // the heavy motor carries only the texture, ducked under the hit
+  // a light hit, weaker than the sustain: unducked, the sustain would still be the strongest
+  RumbleLevels ducked = fx.Update(car, Hit(0.1f), TICK, s);
   CHECK(ducked.right > 0);
+  CHECK(ducked.right < plain.right);
 
   RumbleLevels after = Hold(fx, car, 2 * TICK, 1.0, s);  // the hit is over
-  CHECK(after.left == plain.left);
+  CHECK(after.right == plain.right);
 }
 
 TEST_CASE("a long texture fades but never to nothing, and recovers after a quiet spell") {
@@ -446,7 +442,7 @@ TEST_CASE("NOS engaging kicks, then a light-motor sustain while it burns, then n
   CHECK(Share(out.right) == doctest::Approx(0.3).epsilon(0.001));
 
   out = Hold(fx, car, TICK, 0.7, s);
-  CHECK(out.left == 0);  // the sustain's heavy share is under the heavy motor's floor
+  CHECK(out.left == 0);  // the sustain has no heavy share
   CHECK(Share(out.right) == doctest::Approx(0.30).epsilon(0.001));
 
   out = Hold(fx, Driving(), 0.7 + TICK, 0.8, s);
@@ -498,13 +494,79 @@ TEST_CASE("a landing is a Surface effect") {
 
 // --- tyres and triggers ---
 
-TEST_CASE("full lockup buzzes the motors and pulses the left trigger") {
+TEST_CASE("full lockup buzzes the light motor, not the heavy one, and pulses the left trigger") {
   RumbleSettings s;
   RumbleEffects  fx;
   RumbleLevels   out = fx.Update(LockedUp(1.0f), NoEvents(), 0.0, s);
-  CHECK(Share(out.left) == doctest::Approx(0.4).epsilon(0.001));
+  CHECK(out.left == 0);
   CHECK(Share(out.right) == doctest::Approx(0.6).epsilon(0.001));
   CHECK(Share(out.leftTrigger) == doctest::Approx(0.6).epsilon(0.001));
+}
+
+// --- continuous textures stay off the heavy motor (ADR 0003) ---
+
+namespace {
+
+// a surface with a strong skid wave on the heavy channel, the way the PS2 data authors it for a single big motor
+const RumbleSurfaceWaves kSkidSurface = {{}, 0, {{10.0f, 0.5f, 0.5f, 0.0f, 10.0f, 0.5f, 0.5f, 1.0f}}, 1};
+
+// a launch at 5 m/s, flat out, the rear wheels spinning 15 m/s faster than the road
+RumbleCarSnapshot Spinning() {
+  RumbleCarSnapshot car = Driving(5.0f);
+  car.gas               = 1.0f;
+  car.slip[2] = car.slip[3] = 15.0f;
+  return car;
+}
+
+// a drift at 25 m/s, the rear wheels sliding sideways at 15 m/s
+RumbleCarSnapshot Sliding() {
+  RumbleCarSnapshot car = Driving(25.0f);
+  car.gas               = 0.6f;
+  car.skid[2]           = 15.0f;
+  car.skid[3]           = -15.0f;
+  return car;
+}
+
+}  // namespace
+
+TEST_CASE("wheelspin, lockup, slides, scrape and the NOS sustain play on the light motor, never the heavy one") {
+  struct Scenario {
+    const char*       name;
+    RumbleCarSnapshot car;
+    float             scrapeSpeed;  // on every tick
+  };
+  RumbleCarSnapshot nos = Driving();
+  nos.nosEngaged        = true;
+  Scenario scenarios[]  = {
+      {"wheelspin", Spinning(), 0.0f}, {"lockup", LockedUp(1.0f), 0.0f}, {"slide", Sliding(), 0.0f},
+      {"scrape", Driving(), 12.0f},    {"nos sustain", nos, 0.0f},
+  };
+  RumbleSettings plain;
+  RumbleSettings loud;  // everything as far up as the ini goes, so no heavy share can hide under the floor
+  loud.intensity      = 2.0f;
+  loud.leftMotorScale = 2.0f;
+  for (int i = 0; i < kRumbleCategoryCount; i++) loud.category[i] = 2.0f;
+  const RumbleSettings* settings[] = {&plain, &loud};
+
+  for (const Scenario& sc : scenarios) {
+    for (const RumbleSettings* s : settings) {
+      CAPTURE(sc.name);
+      CAPTURE(s->intensity);
+      RumbleEffects fx;
+      fx.SetSurfaceTable(&kSkidSurface, 1);
+      RumbleEvents e  = {};
+      e.scrapeSpeed   = sc.scrapeSpeed;
+      int heavyPeak   = 0;
+      int lightLowest = 65535;
+      for (double t = 0.0; t <= 1.0; t += TICK) {
+        RumbleLevels out = fx.Update(sc.car, e, t, *s);
+        if (out.left > heavyPeak) heavyPeak = out.left;
+        if (t > 0.1 && out.right < lightLowest) lightLowest = out.right;
+      }
+      CHECK(heavyPeak == 0);
+      CHECK(Share(lightLowest) >= RUMBLE_MOTOR_FLOOR[1]);  // felt all the way through, not flickering at the floor
+    }
+  }
 }
 
 TEST_CASE("trigger intensity and pedal scaling shape the triggers") {
@@ -567,7 +629,7 @@ struct FakeBackend : RumbleBackend {
 
 RumbleCarSnapshot Nos() {
   RumbleCarSnapshot car = Driving();
-  car.nosEngaged        = true;  // steady texture: light 30 % (its heavy share is under the floor)
+  car.nosEngaged        = true;  // steady texture: light 30 %, no heavy share
   return car;
 }
 
