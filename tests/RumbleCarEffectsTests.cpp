@@ -167,7 +167,7 @@ TEST_CASE("the countdown plays no gear knock, NOS or shift-timing cue, on the mo
   CHECK(out.rightTrigger == 0);
 }
 
-// --- engine: the redline hint while driving, the idle hum in the countdown ---
+// --- engine: the redline hint while driving, the engine running on the grid in the countdown ---
 
 namespace {
 
@@ -220,6 +220,28 @@ TEST_CASE("the redline hint grows towards the top of the revs and follows them f
   CHECK(mid.right == 0);
 }
 
+TEST_CASE("the redline hint lasts while the revs stay up, through the fatigue fade") {
+  RumbleSettings s;
+  RumbleEffects  fx;
+  RumbleLevels   start = fx.Update(Revving(6850.0f), RumbleEvents(), 0.0, s);  // just into the hint
+  REQUIRE(start.right > 0);
+  RumbleLevels end = Hold(fx, Revving(6850.0f), TICK, 12.0, s);
+  CHECK(end.right > 0);
+  CHECK(end.left == 0);
+}
+
+TEST_CASE("a stopped car revving to the redline outside the countdown is silent, even turned all the way up") {
+  RumbleCarSnapshot car = Revving(7900.0f);
+  car.speed             = 0.0f;
+  RumbleEffects fx;
+  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, Loud());
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+  out = Hold(fx, car, TICK, 1.0, Loud());
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+}
+
 TEST_CASE("no redline hint in a drag race, even turned all the way up") {
   RumbleCarSnapshot car = Revving(7900.0f);
   car.dragRace          = true;
@@ -251,7 +273,7 @@ TEST_CASE("no engine without a running engine or a known rev range") {
   CHECK(out.right == 0);
 }
 
-TEST_CASE("the countdown plays the idle hum at the default settings, drag races included") {
+TEST_CASE("the countdown plays the engine at the default settings, drag races included") {
   RumbleSettings    s;
   RumbleEffects     grid, drag;
   RumbleCarSnapshot car = Revving(1000.0f, kRumbleCountdown);
@@ -263,14 +285,14 @@ TEST_CASE("the countdown plays the idle hum at the default settings, drag races 
   CHECK(dragHum.right == hum.right);
 }
 
-TEST_CASE("the countdown hum lasts the whole countdown, through the fatigue fade") {
+TEST_CASE("the engine on the grid lasts the whole countdown, through the fatigue fade") {
   RumbleSettings s;
   RumbleEffects  fx;
   RumbleLevels   end = Hold(fx, Revving(1000.0f, kRumbleCountdown), 0.0, 12.0, s);
   CHECK(end.right > 0);
 }
 
-TEST_CASE("the countdown hum grows when revving, but nothing else of the car plays") {
+TEST_CASE("the engine on the grid grows when revving, but nothing else of the car plays") {
   RumbleSettings    s;
   RumbleEffects     idle, revving;
   RumbleLevels      hum = idle.Update(Revving(1000.0f, kRumbleCountdown), RumbleEvents(), 0.0, s);

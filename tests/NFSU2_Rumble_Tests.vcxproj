@@ -76,6 +76,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="doctest.h" />
+    <ClInclude Include="RumbleTestFloor.h" />
     <ClInclude Include="..\src\inc\RumbleCore.h" />
     <ClInclude Include="..\src\inc\RumbleHook.h" />
     <ClInclude Include="..\src\inc\RumbleConfig.h" />
