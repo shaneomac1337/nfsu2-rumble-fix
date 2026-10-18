@@ -104,12 +104,16 @@ struct RumbleUG2Car {
 };
 
 const int RUMBLE_UG2_DRIVER_HUMAN = 1;  // car+0x24: the player drives the car with their own input
+const int RUMBLE_UG2_DRIVER_DRAG  = 2;  // the AI wrapping the human input: in a drag race, the game steering for the player
 
-// Only the human driver type rumbles. In type 2 an AI driver wraps the human input and drives the car itself
-// (the player update switches to it on player state 3, which looks like the autopilot after the finish line;
-// docs/research/pc-tick-hook.md §3.3), so a state that would play becomes kRumbleAutopilot, which is silent.
+// Only the human driver type rumbles, and type 2 in a drag race. In type 2 an AI driver wraps the human input and
+// drives the car itself (the player update switches to it on player state 3; docs/research/pc-tick-hook.md §3.3),
+// so a state that would play becomes kRumbleAutopilot, which is silent. A drag race is the exception: the game steers
+// there while the player shifts, and the first drag race in telemetry (2026-10-18) ran the whole run from the green
+// light in type 2, so it played nothing at all. Type 2 has not been seen outside a drag race so far.
 inline RumbleGameState RumbleClassifyDriver(RumbleGameState state, const RumbleUG2Car& car) {
-  if (RumbleIsAudible(state) && car.driverType != RUMBLE_UG2_DRIVER_HUMAN) return kRumbleAutopilot;
+  bool driven = car.driverType == RUMBLE_UG2_DRIVER_HUMAN || (car.dragRace && car.driverType == RUMBLE_UG2_DRIVER_DRAG);
+  if (RumbleIsAudible(state) && !driven) return kRumbleAutopilot;
   return state;
 }
 

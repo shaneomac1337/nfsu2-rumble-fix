@@ -121,6 +121,8 @@ The player update `0x602650` switches a human car to type 2 when the player reco
 
 **Decision (review fix): only driver type 1 rumbles.** Type 2 is an AI driver steering the car with the player's input wrapped inside it, entered from a player state that looks like the autopilot after the finish line, and the GC build plays nothing post-race (`gc-rumble.md` §5.2). So a car whose `car+0x24` is not 1 is treated as not live: `RumbleClassifyDriver` (`src/inc/RumbleGame.h`) turns a Driving or Countdown tick into the silent `autopilot` state, which the telemetry `state` column shows. If the live session finds type 2 while the player still has control, this gate is the one line to revisit.
 
+**Revisited 2026-10-18: a drag race runs in type 2.** The first drag race in telemetry switched to type 2 on the first tick after the green light and stayed there for the whole run while the player shifted (gear changes and shift bonuses logged), so the mod played nothing. In a drag race the game steers for the player, which fits an AI driver wrapping the human input. Type 2 has not been seen outside a drag race. `RumbleClassifyDriver` now lets type 2 drive when the drag flag is set. Still open: whether the car stays in type 2 after the drag finish line, which would let the drag feel run on until the results screen.
+
 ### 3.4 Where it fires
 
 These are the gates in `MainLoop5811C0` that come before `World_Step609CE0` (`0x581306`…`0x581407`):

@@ -485,7 +485,7 @@ class RumbleEffects {
     m.bHasTime  = true;
 
     Advance(dt);
-    const RumbleShiftFeel& shift     = RumbleGetShiftFeel(settings.gearShift);
+    const RumbleShiftFeel& shift     = RumbleGetShiftFeel(DragShiftPreset(car, settings.gearShift));
     bool                   countdown = car.state == kRumbleCountdown;
     if (!countdown) StartEvents(car, events, shift);
     if (!car.nosEngaged) m.NOSKick.Stop();
@@ -563,6 +563,12 @@ class RumbleEffects {
     }
   }
 
+  // the shifts are what a drag race is about, so there the default light tick becomes the strong knock with the
+  // heavy motor; the other presets stay as chosen
+  static int DragShiftPreset(const RumbleCarSnapshot& car, int preset) {
+    return car.dragRace && preset == kShiftMedium ? kShiftStrong : preset;
+  }
+
   // impact or landing: the light-motor rattle always, the heavy punch only for proper hits
   static void StartHit(RumblePulse& heavy, RumblePulse& light, float strength) {
     strength = RumbleClamp01(strength);
@@ -592,12 +598,15 @@ class RumbleEffects {
 
   // engine: a Car texture on the light motor only. Driving, the redline hint near the top of the revs in a moving car;
   // anything lower plays nothing, so a straight is calm on or off the gas. In the countdown it is the engine running on
-  // the grid. Off when the engine isn't turning or the range is unknown.
+  // the grid, and in a drag race it keeps playing that hum for the whole run, so each gear builds with the revs and
+  // drops at the shift (a drag race is all straight, where nothing else plays). Off when the engine isn't turning or
+  // the range is unknown.
   void MixEngine(const RumbleCarSnapshot& car) {
     float light = 0.0f;
     if (car.rpm > 0.0f && car.maxRpm > 0.0f) {
       float share = car.rpm / car.maxRpm;
-      if (car.state == kRumbleCountdown)
+      bool  drag  = car.dragRace && car.speed >= RUMBLE_STOPPED_SPEED;
+      if (car.state == kRumbleCountdown || drag)
         light = RumbleLerpRange(share, RUMBLE_ENGINE_LOW_REVS, RUMBLE_ENGINE_HIGH_REVS, RUMBLE_ENGINE_IDLE, RUMBLE_ENGINE_TOP);
       else if (car.speed >= RUMBLE_STOPPED_SPEED && !car.dragRace && share >= RUMBLE_REDLINE_REVS)
         light = RumbleLerpRange(share, RUMBLE_REDLINE_REVS, 1.0f, RUMBLE_REDLINE_LOW, RUMBLE_REDLINE_TOP);

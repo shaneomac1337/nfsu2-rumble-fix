@@ -68,6 +68,12 @@ TEST_CASE("a car the player isn't driving (driver type 2, the AI wrapping the hu
   CHECK(RumbleClassifyDriver(kRumbleCountdown, autopilot) == kRumbleAutopilot);
   // a state that is already silent keeps its name
   CHECK(RumbleClassifyDriver(kRumblePaused, autopilot) == kRumblePaused);
+  // in a drag race the game steers in type 2 while the player shifts: that is driving
+  autopilot.dragRace = true;
+  CHECK(RumbleClassifyDriver(kRumbleDriving, autopilot) == kRumbleDriving);
+  CHECK(RumbleClassifyDriver(kRumbleCountdown, autopilot) == kRumbleCountdown);
+  autopilot.driverType = 3;
+  CHECK(RumbleClassifyDriver(kRumbleDriving, autopilot) == kRumbleAutopilot);
   CHECK(RumbleClassifyDriver(kRumbleReplay, autopilot) == kRumbleReplay);
 }
 

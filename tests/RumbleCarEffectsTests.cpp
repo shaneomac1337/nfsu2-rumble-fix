@@ -258,13 +258,40 @@ TEST_CASE("a stopped car revving to the redline outside the countdown is silent,
   CHECK(out.right == 0);
 }
 
-TEST_CASE("no redline hint in a drag race, even turned all the way up") {
-  RumbleCarSnapshot car = Revving(7900.0f);
-  car.dragRace          = true;
+TEST_CASE("a drag race plays the engine hum for the whole run: growing with the revs, dropping at the shift, light motor only") {
+  RumbleSettings s;
+  RumbleCarSnapshot low = Revving(3000.0f), high = Revving(7000.0f);
+  low.dragRace = high.dragRace = true;
   RumbleEffects fx;
-  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, Loud());
-  CHECK(out.left == 0);
-  CHECK(out.right == 0);
+  RumbleLevels  start = fx.Update(low, RumbleEvents(), 0.0, s);
+  RumbleLevels  top   = Hold(fx, high, TICK, 12.0, s);  // through the fatigue fade
+  RumbleLevels  shift = fx.Update(low, RumbleEvents(), 12.0 + TICK, s);
+  CHECK(start.left == 0);
+  CHECK(start.right > 0);
+  CHECK(top.right > shift.right);
+  CHECK(top.left == 0);
+  CHECK(shift.right > 0);
+}
+
+TEST_CASE("the drag hum is the grid hum, not the redline hint, and a stopped car in a drag race is silent") {
+  RumbleSettings    s;
+  RumbleCarSnapshot drag = Revving(7900.0f), grid = Revving(7900.0f, kRumbleCountdown);
+  drag.dragRace = grid.dragRace = true;
+  RumbleEffects a, b, c;
+  CHECK(a.Update(drag, RumbleEvents(), 0.0, s).right == b.Update(grid, RumbleEvents(), 0.0, s).right);
+  drag.speed = 0.0f;
+  CHECK(c.Update(drag, RumbleEvents(), 0.0, Loud()).right == 0);
+}
+
+TEST_CASE("in a drag race the default gear change is the strong knock with the heavy motor; other presets stay") {
+  RumbleSettings    s;
+  RumbleCarSnapshot drag = Car();
+  drag.dragRace          = true;
+  RumbleEffects street, strip, off;
+  CHECK(street.Update(Car(), Shift(), 0.0, s).left == 0);
+  CHECK(strip.Update(drag, Shift(), 0.0, s).left > 0);
+  s.gearShift = kShiftOff;
+  CHECK(off.Update(drag, Shift(), 0.0, s).left == 0);
 }
 
 TEST_CASE("after a long cruise the redline hint is as strong as on a fresh start") {
