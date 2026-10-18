@@ -51,7 +51,7 @@ A light buzz near the top of the rev range that says "shift now", outside drag r
 _Avoid_: engine rumble, rev limiter buzz
 
 **Engine shimmer**:
-The faint light-motor texture that plays whenever the engine runs in a moving car, at any revs; a stopped car is silent; just over the motor floor, never on the heavy motor.
+The faint light-motor texture that plays whenever the engine runs in a moving car, at any revs; a stopped car is silent; never on the heavy motor. It is throttle-coupled: off the gas it sits just over the motor floor, on the gas it grows with the pedal (and a little with the revs), and lifting drops it straight back, so releasing the gas feels like relief. The right trigger carries a faint throttle buzz alongside it.
 _Avoid_: idle rumble
 
 **Ducking**:

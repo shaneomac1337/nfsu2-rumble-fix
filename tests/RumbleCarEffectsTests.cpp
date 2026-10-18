@@ -3,6 +3,7 @@
 #include "doctest.h"
 
 #include "RumbleDetectors.h"
+#include "RumbleTestFloor.h"
 
 namespace {
 
@@ -354,6 +355,115 @@ TEST_CASE("the engine on the grid grows when revving, but nothing else of the ca
   CHECK(rev.left + rev.right > hum.left + hum.right);
   CHECK(rev.leftTrigger == 0);
   CHECK(rev.rightTrigger == 0);
+}
+
+// --- throttle feel: the engine grows on the light motor and buzzes the right trigger with the gas, relief on lifting ---
+
+namespace {
+
+RumbleCarSnapshot OnGas(float gas, float rpm = 4000.0f) {
+  RumbleCarSnapshot car = Revving(rpm);
+  car.gas               = gas;
+  return car;
+}
+
+}  // namespace
+
+TEST_CASE("on the gas the light motor plays more than the shimmer off the gas, and the heavy motor stays still") {
+  RumbleSettings s;
+  RumbleEffects  off, on;
+  RumbleLevels   lifted  = Hold(off, OnGas(0.0f), 0.0, 0.5, s);
+  RumbleLevels   pressed = Hold(on, OnGas(1.0f), 0.0, 0.5, s);
+  CHECK(lifted.right > 0);
+  CHECK(pressed.right > lifted.right);
+  CHECK(lifted.left == 0);
+  CHECK(pressed.left == 0);
+}
+
+TEST_CASE("full gas plays the light motor more than half gas") {
+  RumbleSettings s;
+  RumbleEffects  half, full;
+  RumbleLevels   atHalf = Hold(half, OnGas(0.5f), 0.0, 0.5, s);
+  RumbleLevels   atFull = Hold(full, OnGas(1.0f), 0.0, 0.5, s);
+  CHECK(atFull.right > atHalf.right);
+}
+
+TEST_CASE("full gas stays under the medium gear knock") {
+  RumbleSettings s;
+  RumbleEffects  gas, knock;
+  RumbleLevels   pressed = Hold(gas, OnGas(1.0f), 0.0, 0.5, s);
+  RumbleLevels   atKnock = knock.Update(Car(), Shift(), 0.0, s);
+  CHECK(pressed.right < atKnock.right);
+}
+
+TEST_CASE("lifting off the gas drops back to the shimmer within 0.2 s") {
+  RumbleSettings s;
+  RumbleEffects  ref, fx;
+  RumbleLevels   shimmer = Hold(ref, OnGas(0.0f), 0.0, 1.0, s);
+  RumbleLevels   pressed = Hold(fx, OnGas(1.0f), 0.0, 0.5, s);
+  REQUIRE(pressed.right > shimmer.right);
+  RumbleLevels lifted = Hold(fx, OnGas(0.0f), 0.5 + TICK, 0.7, s);
+  CHECK(lifted.right == shimmer.right);
+  CHECK(lifted.left == 0);
+}
+
+TEST_CASE("pressing the gas swells in rather than clicking on") {
+  RumbleSettings s;
+  RumbleEffects  fx, settled;
+  Hold(fx, OnGas(0.0f), 0.0, 0.5, s);
+  RumbleLevels first = fx.Update(OnGas(1.0f), RumbleEvents(), 0.5 + TICK, s);
+  RumbleLevels full  = Hold(settled, OnGas(1.0f), 0.0, 0.5, s);
+  CHECK(first.right < full.right);
+}
+
+TEST_CASE("a stopped car on the gas is silent on the motors, even turned all the way up") {
+  RumbleCarSnapshot car = OnGas(1.0f);
+  car.speed             = 0.0f;
+  RumbleEffects fx;
+  RumbleLevels  out = Hold(fx, car, 0.0, 1.0, Loud());
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+}
+
+TEST_CASE("the gas buzzes the right trigger faintly while moving, nothing off the gas") {
+  RumbleSettings s;
+  RumbleEffects  off, on;
+  RumbleLevels   lifted  = off.Update(OnGas(0.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   pressed = on.Update(OnGas(1.0f), RumbleEvents(), 0.0, s);
+  CHECK(lifted.rightTrigger == 0);
+  CHECK(pressed.rightTrigger > 0);
+  CHECK(pressed.leftTrigger == 0);
+}
+
+TEST_CASE("the throttle buzz on the right trigger follows the pedal and stays under the gear knock") {
+  RumbleSettings s;
+  RumbleEffects  half, full, knock;
+  RumbleLevels   atHalf  = half.Update(OnGas(0.5f), RumbleEvents(), 0.0, s);
+  RumbleLevels   atFull  = full.Update(OnGas(1.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   atKnock = knock.Update(Car(), Shift(), 0.0, s);
+  CHECK(atFull.rightTrigger > atHalf.rightTrigger);
+  CHECK(atFull.rightTrigger < atKnock.rightTrigger);
+}
+
+TEST_CASE("the throttle buzz is a Car effect and silent in a stopped car") {
+  RumbleSettings s;
+  s.category[kRumbleCar] = 0.0f;
+  RumbleEffects muted;
+  CHECK(muted.Update(OnGas(1.0f), RumbleEvents(), 0.0, s).rightTrigger == 0);
+  RumbleSettings    d;
+  RumbleCarSnapshot car = OnGas(1.0f);
+  car.speed             = 0.0f;
+  RumbleEffects stopped;
+  CHECK(stopped.Update(car, RumbleEvents(), 0.0, d).rightTrigger == 0);
+}
+
+TEST_CASE("a long full-throttle run keeps both the light motor and the right trigger felt, the heavy motor still") {
+  RumbleSettings s;
+  RumbleEffects  fx;
+  RumbleLevels   end = Hold(fx, OnGas(1.0f), 0.0, 12.0, s);
+  CHECK(end.left == 0);
+  CHECK(end.right >= RumbleTestMotorFloor(1));
+  CHECK(end.rightTrigger > 0);
 }
 
 TEST_CASE("the snapshot carries the gauge's full-scale RPM") {
