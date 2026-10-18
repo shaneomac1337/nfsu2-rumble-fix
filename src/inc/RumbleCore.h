@@ -282,17 +282,19 @@ const float RUMBLE_ENGINE_TOP       = 0.22f;  // light motor at RUMBLE_ENGINE_HI
 // stopped car is silent. The user asked for it after the first retune (2026-10-18), and for silence when still.
 const float RUMBLE_ENGINE_SHIMMER = 0.09f;  // light motor
 const float RUMBLE_STOPPED_SPEED  = 1.0f;   // m/s; slower than this the car is stopped: no shimmer, no redline hint
-// throttle feel: on the gas the shimmer grows with the pedal (and a little with the revs), light motor only, well under
-// the gear knock; lifting drops it back to the shimmer quickly enough to feel like relief, smoothly enough not to click.
-// The right trigger adds a faint throttle buzz through the pedal coupling, under wheelspin, slides and the shift knock.
-// The user asked for it (2026-10-18): "when I press the gas there should be some vibration ... some relief when I
-// release the gas".
+// throttle feel: pressing the gas swells the shimmer with the pedal (and a little with the revs), light motor only,
+// well under the gear knock, then it settles back to the shimmer while the pedal stays down, so a long full-throttle
+// straight is calm; lifting during the swell drops it back quickly enough to feel like relief, smoothly enough not to
+// click. The user asked for it (2026-10-18): "when I press the gas there should be some vibration ... some relief when
+// I release the gas". A first version held the swell (and a right-trigger hum) for as long as the pedal was down,
+// which on a full-throttle straight was a constant buzz the user called far too strong; both went.
 const float RUMBLE_THROTTLE_GATE    = 0.1f;   // gas pedal below this is off the gas
 const float RUMBLE_THROTTLE_TOP     = 0.20f;  // light motor at full gas and full revs
 const float RUMBLE_THROTTLE_REVS    = 0.25f;  // share of the growth that follows the revs; the rest follows the pedal
 const float RUMBLE_THROTTLE_ATTACK  = 0.10f;  // s for the feel to swell from nothing to full gas
 const float RUMBLE_THROTTLE_RELEASE = 0.12f;  // s for it to fall from full gas back to the shimmer
-const float RUMBLE_THROTTLE_TRIGGER = 0.08f;  // right trigger at full gas, before the pedal coupling
+const float RUMBLE_THROTTLE_HOLD    = 0.3f;   // s the swell holds with the pedal down
+const float RUMBLE_THROTTLE_SETTLE  = 0.7f;   // s it then takes to settle back to the shimmer, pedal still down
 // redline hint (ADR 0003): near the top of the revs the engine grows above the shimmer, light motor only, towards the
 // top so it says "shift now"; silent in drag races, where the shift-timing cue is the signal, and in a stopped car
 // (revving at the lights, a burnout), where there is nothing to shift for
@@ -598,6 +600,7 @@ class RumbleEffects {
     // the pedal, smoothed: swells in over RUMBLE_THROTTLE_ATTACK, falls back over RUMBLE_THROTTLE_RELEASE
     bool  moving = car.state == kRumbleDriving && car.speed >= RUMBLE_STOPPED_SPEED;
     float target = moving && car.gas >= RUMBLE_THROTTLE_GATE ? RumbleClamp01(car.gas) : 0.0f;
+    m.fThrottleHeld = target > 0.0f ? m.fThrottleHeld + dt : 0.0f;
     if (target > m.fThrottleFeel) {
       m.fThrottleFeel += dt / RUMBLE_THROTTLE_ATTACK;
       if (m.fThrottleFeel > target) m.fThrottleFeel = target;
@@ -614,8 +617,9 @@ class RumbleEffects {
       } else if (car.speed >= RUMBLE_STOPPED_SPEED) {
         shimmer = RUMBLE_ENGINE_SHIMMER;
         if (m.fThrottleFeel > 0.0f) {
-          float pull = m.fThrottleFeel * (1.0f - RUMBLE_THROTTLE_REVS + RUMBLE_THROTTLE_REVS * RumbleClamp01(share));
-          throttle   = RUMBLE_ENGINE_SHIMMER + (RUMBLE_THROTTLE_TOP - RUMBLE_ENGINE_SHIMMER) * pull;
+          float settle = 1.0f - RumbleClamp01((m.fThrottleHeld - RUMBLE_THROTTLE_HOLD) / RUMBLE_THROTTLE_SETTLE);
+          float pull   = m.fThrottleFeel * settle * (1.0f - RUMBLE_THROTTLE_REVS + RUMBLE_THROTTLE_REVS * RumbleClamp01(share));
+          throttle     = RUMBLE_ENGINE_SHIMMER + (RUMBLE_THROTTLE_TOP - RUMBLE_ENGINE_SHIMMER) * pull;
         }
         if (!car.dragRace && share >= RUMBLE_REDLINE_REVS)
           light = RumbleLerpRange(share, RUMBLE_REDLINE_REVS, 1.0f, RUMBLE_REDLINE_LOW, RUMBLE_REDLINE_TOP);
@@ -722,15 +726,11 @@ class RumbleEffects {
     float spin     = spinLevel > 0.0f ? (0.15f + 0.35f * spinLevel) * (1.0f + 0.2f * sinf(6.2831853f * m.fSpinPhase)) * throttle : 0.0f;
     float slide    = slideLevel > 0.0f ? (0.1f + 0.2f * slideLevel) * throttle : 0.0f;  // power-on slides only
     float nos      = car.nosEngaged ? 0.12f * throttle : 0.0f;
-    bool  moving   = car.speed >= RUMBLE_STOPPED_SPEED;
-    float buzz     = moving && !countdown ? RUMBLE_THROTTLE_TRIGGER * throttle : 0.0f;  // throttle feel
 
     float right = TriggerTexture(m.TriggerSpinTexture, spin, dt) * tyres;
     float v     = TriggerTexture(m.TriggerSlideTexture, slide, dt) * tyres;
     if (v > right) right = v;
     v = TriggerTexture(m.TriggerNOSTexture, nos, dt) * carScale;
-    if (v > right) right = v;
-    v = TriggerTexture(m.TriggerThrottleTexture, buzz, dt) * carScale;
     if (v > right) right = v;
     v = m.ShiftTick.GetValue() * shift.fTrigger * carScale;
     if (v > right) right = v;
@@ -774,6 +774,7 @@ class RumbleEffects {
     RumbleTextureState ShimmerTexture;
     RumbleTextureState ThrottleTexture;
     float              fThrottleFeel;  // 0-1, the gas pedal smoothed for the throttle feel
+    float              fThrottleHeld;  // s the gas has been down, for the swell to settle
     float              fLockupLevel;  // 0-1, this tick
     float              fSpinLevel;
     float              fSlideLevel;
@@ -783,7 +784,6 @@ class RumbleEffects {
     RumbleTextureState TriggerSpinTexture;
     RumbleTextureState TriggerSlideTexture;
     RumbleTextureState TriggerNOSTexture;
-    RumbleTextureState TriggerThrottleTexture;
   } m;
 };
 
