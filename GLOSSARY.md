@@ -30,9 +30,9 @@ _Avoid_: burst, shot
 A continuous rumble effect whose strength follows a live value (speed, slip, RPM) for as long as it lasts.
 _Avoid_: loop, constant effect
 
-**Baseline**:
-The very faint road texture on the light motor that is present whenever the car is moving on smooth road, fading out to nothing at a standstill, and never louder than any event.
-_Avoid_: idle rumble, ambient
+**Baseline** (retired 2026-10-18):
+The faint light-motor road texture on smooth road that the user found too strong and asked to remove; smooth road and kerbs now play no road texture, and the off-gas **Engine shimmer** is the only steady feel there. Use "engine shimmer" instead.
+_Avoid_: using it for anything current
 
 **Motor floor**:
 The lowest level a motor is ever driven at; anything weaker plays as nothing, so a motor is either off or clearly felt.
@@ -51,7 +51,7 @@ A light buzz near the top of the rev range that says "shift now", outside drag r
 _Avoid_: engine rumble, rev limiter buzz
 
 **Engine shimmer**:
-The faint light-motor texture that plays whenever the engine runs in a moving car, at any revs; a stopped car is silent; just over the motor floor, never on the heavy motor.
+The faint light-motor texture that plays whenever the engine runs in a moving car, at any revs; a stopped car is silent; never on the heavy motor. It is throttle-coupled: off the gas it sits just over the motor floor, on the gas it grows with the pedal (and a little with the revs), and lifting drops it straight back, so releasing the gas feels like relief. The right trigger carries a faint throttle buzz alongside it.
 _Avoid_: idle rumble
 
 **Ducking**:

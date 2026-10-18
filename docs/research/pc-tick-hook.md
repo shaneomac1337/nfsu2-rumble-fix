@@ -193,7 +193,7 @@ The game layer reports, in this order:
 | Paused / in-game menu | `p = *(int**)0x8900D8; !p \|\| *p != 4` (offline the tick doesn't fire anyway; online it does) |
 | Replay | `*(int**)0x8650B8 != 0 && **(int**)0x8650B8 != 0` (replay object field 0, set by `0x581050` for frames inside the playback window). **Candidate only, needs live confirmation**: watch it during a replay and during live driving with recording on. |
 | Pre-race intro | `p = *(int**)0x890118; p && (*p == 1 \|\| *p == 2)` (FLYBY / PRERACE). Silent: the GC rumbles nowhere in the intro (`gc-rumble.md` §5.2). |
-| Countdown | `p && *p == 3` (COUNTDOWN). Spec rule: engine and baseline only. |
+| Countdown | `p && *p == 3` (COUNTDOWN). Spec rule: the engine and the road roll only. |
 | Driving | Otherwise (stage 4 = RACING, or a free-roam value still to be confirmed live) |
 
 Gate the mod on **`*0x8900D8 == 4` (deref), with `*0x8654A4 == 6` as a cheap sanity check**. It is the same gate the game's own FF uses (`0x4064a4`). The tick doesn't fire in the front end or in an offline pause, so the watchdog stops the motors there. The explicit state test covers the online pause and any frame that slips through.
