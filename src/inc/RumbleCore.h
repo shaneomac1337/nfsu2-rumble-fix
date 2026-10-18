@@ -148,6 +148,9 @@ const float RUMBLE_FATIGUE_START = 3.0f;
 const float RUMBLE_FATIGUE_RAMP  = 5.0f;
 const float RUMBLE_FATIGUE_FLOOR = 0.6f;
 const float RUMBLE_FATIGUE_RESET = 2.5f;
+// motor floor: below it a motor barely spins, so the mixer plays 0 instead. Heavy (left) motor, light (right) motor,
+// as fractions of full; provisional until the calibration tool measures a pad. The triggers have no floor.
+const float RUMBLE_MOTOR_FLOOR[2] = {0.20f, 0.08f};
 
 // heavy motor, light motor, right impulse trigger, length in seconds
 struct RumbleShiftFeel {
@@ -390,7 +393,13 @@ struct RumbleMixer {
       leftMotor  = rightMotor;
       rightMotor = tmp;
     }
+    // after the swap: the floor belongs to the physical motor the level ends up on
+    leftMotor  = ApplyFloor(leftMotor, RUMBLE_MOTOR_FLOOR[0]);
+    rightMotor = ApplyFloor(rightMotor, RUMBLE_MOTOR_FLOOR[1]);
   }
+
+  // under the floor plays as nothing; at or above it the level passes unchanged
+  static int ApplyFloor(int motor, float floor) { return motor < ToMotor(floor, 1.0f) ? 0 : motor; }
 };
 
 // --- the effects: car snapshot + detected events + time + settings in, motor and trigger levels out ---

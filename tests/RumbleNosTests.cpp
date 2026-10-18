@@ -91,7 +91,7 @@ TEST_CASE("NOS already burning on the first live tick, as after a pause, is not 
 
 // --- on the pad ---
 
-TEST_CASE("engaging NOS kicks the pad, then a faint sustain while it burns, then nothing once it ends") {
+TEST_CASE("engaging NOS kicks the pad, then a light-motor sustain while it burns, then nothing once it ends") {
   RumbleSettings s;
   Pads           pads;
   RumblePlayer   player(pads);
@@ -102,12 +102,11 @@ TEST_CASE("engaging NOS kicks the pad, then a faint sustain while it burns, then
   int kick = pads.left[0];
   CHECK(kick > 0);
 
-  // well past the kick, still burning: a faint sustain on both motors
+  // well past the kick, still burning: the sustain on the light motor; its heavy share is under the heavy motor's floor
   double t = 2 * TICK;
   for (; t < 1.5; t += TICK) player.Tick(NosSample(t, START), true, s, 0);
-  CHECK(pads.left[0] > 0);
+  CHECK(pads.left[0] == 0);
   CHECK(pads.right[0] > 0);
-  CHECK(pads.left[0] < kick / 2);
 
   // the burn ends (released or run out): the sustain stops at once
   player.Tick(NosSample(t, 0), true, s, 0);
@@ -121,13 +120,15 @@ TEST_CASE("NOS that is already burning when driving resumes gives the sustain bu
   RumblePlayer   engaged(withKick), resumed(held);
   engaged.Tick(NosSample(0.0, 0), true, s, 0);
   resumed.Tick(NosSample(0.0, START, kRumblePaused), true, s, 0);
-  int kickPeak = 0, heldPeak = 0;
+  int kickPeak = 0, heldPeak = 0, heldLight = 0;
   for (int i = 1; i <= 30; i++) {
     engaged.Tick(NosSample(i * TICK, START), true, s, 0);
     resumed.Tick(NosSample(i * TICK, START), true, s, 0);
     if (withKick.left[0] > kickPeak) kickPeak = withKick.left[0];
     if (held.left[0] > heldPeak) heldPeak = held.left[0];
+    if (held.right[0] > heldLight) heldLight = held.right[0];
   }
-  CHECK(heldPeak > 0);
-  CHECK(heldPeak < kickPeak / 2);
+  CHECK(kickPeak > 0);
+  CHECK(heldPeak == 0);  // no kick on the heavy motor, only the sustain on the light one
+  CHECK(heldLight > 0);
 }

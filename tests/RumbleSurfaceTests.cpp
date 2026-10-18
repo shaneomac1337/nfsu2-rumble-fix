@@ -186,6 +186,15 @@ struct Drive {
   RumbleSettings settings;
   double         t = 0.0;
 
+  // every Surface knob all the way up: the faint tarmac baseline is under the motor floors at the defaults
+  Drive& Loud() {
+    settings.intensity                = 2.0f;
+    settings.leftMotorScale           = 2.0f;
+    settings.rightMotorScale          = 2.0f;
+    settings.category[kRumbleSurface] = 2.0f;
+    return *this;
+  }
+
   Peak For(double seconds, const RumbleUG2Car& car, RumbleGameState state = kRumbleDriving) {
     Peak p;
     for (double end = t + seconds; t < end - 1e-9; t += TICK) {
@@ -212,8 +221,15 @@ TEST_CASE("off-road surfaces play a rougher texture than tarmac, growing with sp
   }
 }
 
+TEST_CASE("the tarmac baseline is under the motor floors at the default settings") {
+  Drive d;
+  CHECK(d.For(1.0, Car(20.0f)).Max() == 0.0);
+  CHECK(d.For(1.0, Car(90.0f)).Max() == 0.0);
+}
+
 TEST_CASE("the baseline is there whenever the car moves, in races and the countdown, and not in menus") {
   Drive d;
+  d.Loud();
   CHECK(d.For(0.5, Car(20.0f)).Max() > 0.0);
   CHECK(d.For(0.5, Car(20.0f), kRumbleCountdown).Max() > 0.0);
   d.For(0.1, Car(20.0f), kRumbleMenus);
@@ -223,9 +239,13 @@ TEST_CASE("the baseline is there whenever the car moves, in races and the countd
 
 TEST_CASE("a stopped car has no road to feel: the baseline fades out to nothing at a standstill") {
   Drive stopped, countdown, crawl, rolling;
+  stopped.Loud();
+  countdown.Loud();
+  crawl.Loud();
+  rolling.Loud();
   CHECK(stopped.For(1.0, Car(0.0f)).Max() == 0.0);
   CHECK(countdown.For(1.0, Car(0.0f), kRumbleCountdown).Max() == 0.0);
-  double atCrawl   = crawl.For(1.0, Car(1.5f)).Max();
+  double atCrawl   = crawl.For(1.0, Car(2.5f)).Max();
   double atRolling = rolling.For(1.0, Car(6.0f)).Max();
   CHECK(atCrawl > 0.0);
   CHECK(atRolling > atCrawl);
@@ -273,7 +293,7 @@ TEST_CASE("an impact ducks the off-road texture") {
   d.For(TICK, Car(19.0f, 0.0f, GRAVEL, GRAVEL));  // hit: 6 m/s lost
   Peak ducked = d.For(0.3, Car(19.0f, 0.0f, GRAVEL, GRAVEL));
   CHECK(ducked.left < 0.5 * gravel.left);
-  Peak back = d.For(1.0, Car(19.0f, 0.0f, GRAVEL, GRAVEL));
+  Peak back = d.For(1.0, Car(25.0f, 0.0f, GRAVEL, GRAVEL));  // back up to speed: speeding up is no hit
   CHECK(back.left > 0.7 * gravel.left);
 }
 

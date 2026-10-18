@@ -1,6 +1,8 @@
 // Host-side tests for the tyre effects (ticket 10): the raw per-wheel contact, slip and skid the reader takes from the
 // car, through the car snapshot and the core's tyre mixing, to the pad. Wheelspin, lockup and slide must each rise with
 // slip, fall when the tyres grip again, follow the Tyres setting, and stay silent while the tyres grip.
+#include <cstdlib>
+
 #include "doctest.h"
 
 #include "RumblePlayer.h"
@@ -114,7 +116,7 @@ TEST_CASE("a slide builds with the sideways speed of the rear tyres and fades wh
   RumbleSettings s;
   TyrePads       pads;
   RumblePlayer   player(pads);
-  int            light = Play(player, pads, s, Drift, 5.0f, 0.0);
+  int            light = Play(player, pads, s, Drift, 8.0f, 0.0);  // a gentle slide, still above the light motor's floor
   int            hard  = Play(player, pads, s, Drift, 15.0f, 0.25);
   CHECK(light > 0);
   CHECK(hard > light);
@@ -142,10 +144,12 @@ TEST_CASE("the Tyres setting scales every tyre texture, and 0 turns them off") {
     off.category[kRumbleTyres]  = 0.0f;
     TyrePads     a, b, c;
     RumblePlayer fullPlayer(a), halfPlayer(b), offPlayer(c);
-    int          fullLevel = Play(fullPlayer, a, full, scenario, 15.0f, 0.0);
-    int          halfLevel = Play(halfPlayer, b, half, scenario, 15.0f, 0.0);
+    // flat out, so that half of it is still above the motor floor
+    int          fullLevel = Play(fullPlayer, a, full, scenario, 18.0f, 0.0);
+    int          halfLevel = Play(halfPlayer, b, half, scenario, 18.0f, 0.0);
     CHECK(fullLevel > 0);
-    CHECK(halfLevel == doctest::Approx(fullLevel * 0.5).epsilon(0.02));
+    CHECK(halfLevel > 0);
+    CHECK(std::abs(halfLevel - fullLevel / 2) <= 65535 / 100);  // to the pad's 1 % steps
     CHECK(Play(offPlayer, c, off, scenario, 15.0f, 0.0) == 0);
   }
 }
