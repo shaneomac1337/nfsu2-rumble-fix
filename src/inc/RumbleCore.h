@@ -450,14 +450,15 @@ class RumbleEffects {
     m.Mixer.Begin(settings, dt);
     if (!countdown) {
       m.Mixer.AddPulse(kRumbleImpacts, m.PulseLeft.GetValue(), m.PulseRight.GetValue());
-      m.Mixer.AddTexture(kRumbleImpacts, m.ScrapeTexture, m.fScrapeLevel * 0.1f, m.fScrapeLevel * 0.4f);
+      m.Mixer.AddTexture(kRumbleImpacts, m.ScrapeTexture, 0.0f, m.fScrapeLevel * 0.4f);  // grinding, not hitting: light only
 
       m.Mixer.AddPulse(kRumbleSurface, m.BumpLeft.GetValue(), m.BumpRight.GetValue());
       m.Mixer.AddPulse(kRumbleSurface, m.LandingLeft.GetValue(), m.LandingRight.GetValue());
       MixTyres(car, dt);
 
       m.Mixer.AddPulse(kRumbleCar, m.NOSKick.GetValue(), m.NOSKick.GetValue() * 0.3f);
-      m.Mixer.AddTexture(kRumbleCar, m.NOSTexture, car.nosEngaged ? 0.15f : 0.0f, car.nosEngaged ? 0.30f : 0.0f);
+      // the kick is a heavy pulse; the sustain is a texture, so light only
+      m.Mixer.AddTexture(kRumbleCar, m.NOSTexture, 0.0f, car.nosEngaged ? 0.30f : 0.0f);
       m.Mixer.AddPulse(kRumbleCar, m.ShiftTick.GetValue() * shift.fLeft, m.ShiftTick.GetValue() * shift.fRight);
       m.Mixer.AddPulse(kRumbleCar, m.ShiftCueLeft.GetValue(), m.ShiftCueRight.GetValue());
     }
@@ -578,17 +579,15 @@ class RumbleEffects {
       }
     }
 
-    // lockup: a tyre juddering against the road, light motor buzz with a ~7 Hz heavy motor stutter (the heavy motor
-    // can't spin up and down fast enough for more)
-    m.fLockupPhase += dt * 7.0f;
-    m.fLockupPhase -= floorf(m.fLockupPhase);
-    float stutter = m.fLockupPhase < 0.5f ? 1.0f : 0.3f;
-    m.Mixer.AddTexture(kRumbleTyres, m.LockupTexture, lockup > 0.0f ? (0.15f + 0.25f * lockup) * stutter : 0.0f, lockup > 0.0f ? 0.25f + 0.35f * lockup : 0.0f);
-    // wheelspin: smooth light-motor whirr with a bit of weight
-    m.Mixer.AddTexture(kRumbleTyres, m.SpinTexture, spin > 0.0f ? 0.1f * spin : 0.0f, spin > 0.0f ? 0.15f + 0.3f * spin : 0.0f);
+    // The tyre textures are continuous, so they stay off the heavy motor (ADR 0003): the light motor and the triggers
+    // carry them.
+    // lockup: a tyre juddering against the road, a light-motor buzz (the left trigger pulses it, MixTriggers)
+    m.Mixer.AddTexture(kRumbleTyres, m.LockupTexture, 0.0f, lockup > 0.0f ? 0.25f + 0.35f * lockup : 0.0f);
+    // wheelspin: smooth light-motor whirr
+    m.Mixer.AddTexture(kRumbleTyres, m.SpinTexture, 0.0f, spin > 0.0f ? 0.15f + 0.3f * spin : 0.0f);
 
-    // slides: the per-surface skid wave on the heavy motor (front wheels x0.25 like the PS2), plus a light hiss on the
-    // light motor
+    // slides: a light hiss, and the per-surface skid wave (front wheels x0.25 like the PS2) on the light motor too,
+    // whichever is stronger; the wave data is authored for a single big motor, so its heavy channels play here
     float skid = 0.0f;
     m.SkidWave.Begin();
     for (int i = 0; i < wheels; i++) {
@@ -600,7 +599,9 @@ class RumbleEffects {
     float waveLeft, waveRight;
     m.SkidWave.Sample(dt, waveLeft, waveRight);
     float slide = RumbleClamp01((skid - RUMBLE_SLIDE_MIN_SKID) / (RUMBLE_SLIDE_FULL_SKID - RUMBLE_SLIDE_MIN_SKID));
-    m.Mixer.AddTexture(kRumbleTyres, m.SlideTexture, waveLeft * RUMBLE_SKID_WAVE_SCALE, slide > 0.0f ? 0.05f + 0.15f * slide : 0.0f);
+    float hiss  = slide > 0.0f ? 0.05f + 0.15f * slide : 0.0f;
+    float wave  = (waveLeft > waveRight ? waveLeft : waveRight) * RUMBLE_SKID_WAVE_SCALE;
+    m.Mixer.AddTexture(kRumbleTyres, m.SlideTexture, 0.0f, wave > hiss ? wave : hiss);
 
     m.fLockupLevel = lockup;
     m.fSpinLevel   = spin;
@@ -696,7 +697,6 @@ class RumbleEffects {
     float              fLockupLevel;  // 0-1, this tick
     float              fSpinLevel;
     float              fSlideLevel;
-    float              fLockupPhase;  // main motor stutter
     float              fSpinPhase;
     float              fTriggerLockupPhase;  // LT pulses
     RumbleTextureState TriggerLockupTexture;
