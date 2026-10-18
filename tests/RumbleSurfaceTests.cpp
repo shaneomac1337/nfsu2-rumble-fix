@@ -39,6 +39,99 @@ RumbleDetectorInput At(double time, const RumbleUG2Car& car, RumbleGameState sta
 
 // --- bumps and landings ---
 
+namespace {
+
+// the car at 30 m/s with the four wheels carrying `weights` car weights between them (as the game's raw tyre loads),
+// and the first `wheelsOff` wheels off the ground (ground byte 0, no load)
+RumbleUG2Car Loaded(float weights, int wheelsOff = 0) {
+  RumbleUG2Car car = Car(30.0f);
+  for (int i = 0; i < 4; i++) {
+    bool off      = i < wheelsOff;
+    car.load[i]   = off ? 0.0f : weights / (4 - wheelsOff) * car.mass * 9.8f;
+    car.ground[i] = off ? 0 : 1;
+  }
+  return car;
+}
+
+// a stretch of road telemetry: the summed load per tick, from t on, with `wheelsOff` wheels in the air
+struct Trace {
+  RumbleDetectorState d;
+  double              t       = 0.0;
+  int                 bumps   = 0;
+  int                 landings = 0;
+  float               landing = 0.0f;  // the strongest landing so far
+  RumbleEvents        last    = {};
+  Trace& Tick(float weights, int wheelsOff = 0) {
+    last = RumbleDetectEvents(d, At(t, Loaded(weights, wheelsOff)));
+    bumps += last.bump ? 1 : 0;
+    landings += last.landing > 0.0f ? 1 : 0;
+    if (last.landing > landing) landing = last.landing;
+    t += TICK;
+    return *this;
+  }
+  Trace& Hold(float weights, double seconds, int wheelsOff = 0) {
+    for (double end = t + seconds; t < end - TICK / 2;) Tick(weights, wheelsOff);
+    return *this;
+  }
+};
+
+}  // namespace
+
+TEST_CASE("road texture under downforce is quiet: a washboard of load ripples never bumps") {
+  // the drive of 2026-10-18 at ~37 m/s: the sum rests near 1.8 car weights and jumps to ~2.9 every quarter second
+  Trace road;
+  road.Hold(1.8f, 2.0);
+  for (int seam = 0; seam < 20; seam++) road.Tick(2.9f).Tick(2.6f).Tick(2.3f).Hold(1.8f, 0.2);
+  CHECK(road.bumps == 0);
+  CHECK(road.landings == 0);
+}
+
+namespace {
+
+// the jump of the 2026-10-18 drive (t = 169.8 s): off a crash on two wheels, 0.6 s with all four in the air, one wheel
+// touches lightly and carries the car down a slope, then two wheels slam down with 2.3 car weights on them
+void Jump(Trace& t) {
+  t.Hold(1.0f, 1.0).Hold(0.4f, 1.0, 2);
+  t.Hold(0.0f, 0.6, 4);
+  t.Hold(0.8f, 0.15, 3).Hold(1.0f, 0.15, 2);
+  for (int i = 0; i < 48; i++) t.Tick(1.1f - i * 0.022f, 3);
+  t.Tick(2.3f, 2).Hold(2.6f, 0.15, 2).Hold(3.4f, 0.2, 1).Hold(1.3f, 0.5);
+}
+
+}  // namespace
+
+TEST_CASE("a real jump lands once, and as a proper hit") {
+  Trace jump;
+  Jump(jump);
+  CHECK(jump.landings == 1);
+  CHECK(jump.landing > RUMBLE_HIT_HEAVY_MIN);
+  // the drive's one-tick spike of 14 car weights, 0.8 s after the car was last in the air, is a bump
+  jump.Hold(1.3f, 0.1).Tick(14.0f).Hold(1.3f, 0.5);
+  CHECK(jump.landings == 1);
+  CHECK(jump.last.landing == 0.0f);
+}
+
+TEST_CASE("a long jump lands harder than a short hop on two wheels with the same touchdown") {
+  // a crest: two wheels leave the ground for a tenth of a second, the other two all but unloaded, then the same rise of
+  // 2.3 car weights as the jump's touchdown
+  Trace hop;
+  hop.Hold(1.5f, 1.0).Hold(0.2f, 0.1, 2).Tick(2.5f).Hold(1.5f, 0.5);
+  Trace jump;
+  Jump(jump);
+  REQUIRE(hop.landings == 1);
+  CHECK(jump.landing > hop.landing);
+}
+
+TEST_CASE("a landing ends the spell in the air: the wheels that follow it down are no second landing") {
+  // two wheels slam down while the other two are still up and bounce, then the rest come down
+  Trace bounce;
+  bounce.Hold(1.5f, 1.0).Hold(0.2f, 0.3, 2).Tick(2.5f, 2).Hold(0.6f, 0.15, 2).Tick(2.5f, 1).Hold(1.5f, 0.5);
+  CHECK(bounce.landings == 1);
+  // back on the ground, the next jump lands again
+  bounce.Hold(0.0f, 0.5, 4).Tick(3.0f).Hold(1.5f, 0.5);
+  CHECK(bounce.landings == 2);
+}
+
 TEST_CASE("a wheel-load spike is a bump, smooth driving is not") {
   RumbleDetectorState d;
   for (int i = 0; i < 30; i++) CHECK_FALSE(RumbleDetectEvents(d, At(i * TICK, Car(20.0f))).bump);
@@ -47,20 +140,28 @@ TEST_CASE("a wheel-load spike is a bump, smooth driving is not") {
   CHECK(e.landing == 0.0f);
 }
 
-TEST_CASE("a bigger load spike is a stronger bump, and a big one is a landing") {
+TEST_CASE("a bigger load spike is a stronger bump") {
   float last = -1.0f;
-  for (float load = 0.1f; load <= 0.45f; load += 0.1f) {
-    RumbleDetectorState d;
-    RumbleDetectEvents(d, At(0.0, Car(20.0f)));
-    RumbleEvents e = RumbleDetectEvents(d, At(TICK, Car(20.0f, load)));
-    REQUIRE(e.bump);
-    CHECK(e.bumpStrength > last);
-    last = e.bumpStrength;
+  for (float spike = 2.2f; spike <= 4.5f; spike += 0.75f) {
+    Trace road;
+    road.Hold(1.0f, 1.0).Tick(spike);
+    REQUIRE(road.last.bump);
+    CHECK(road.last.bumpStrength > last);
+    last = road.last.bumpStrength;
   }
-  RumbleDetectorState d;
-  RumbleDetectEvents(d, At(0.0, Car(20.0f)));
-  RumbleEvents e = RumbleDetectEvents(d, At(TICK, Car(20.0f, 1.0f)));  // 4 car weights: the game's full jolt
-  CHECK(e.landing == doctest::Approx(1.0f));
+}
+
+TEST_CASE("a big compression with every wheel on the ground is at most a bump, never a landing") {
+  // the drive of 2026-10-18: over a dip the sum leaps for one tick from ~1.5 to ~14 car weights, all four wheels down
+  Trace dip;
+  dip.Hold(1.5f, 1.0).Tick(14.0f).Hold(1.2f, 0.5);
+  CHECK(dip.landings == 0);
+  CHECK(dip.bumps == 1);
+  // a sustained compression to 4 car weights at speed, as through a fast dip
+  Trace compression;
+  compression.Hold(1.8f, 1.0).Hold(4.0f, 0.1).Hold(1.8f, 0.5);
+  CHECK(compression.landings == 0);
+  CHECK(compression.bumps == 1);
 }
 
 TEST_CASE("one spike is one hit, however long it lasts, and the next spike hits again") {
@@ -109,15 +210,15 @@ RumbleUG2Car Weighted(float front, float rear) {
 TEST_CASE("from the game's raw tyre loads: a kerb under the front wheels is a bump, a jump's landing is a landing") {
   RumbleDetectorState d;
   for (int i = 0; i < 60; i++) CHECK_FALSE(RumbleDetectEvents(d, At(i * TICK, Weighted(0.25f, 0.25f))).bump);
-  // the front wheels ride up a kerb: half a car weight more between them
-  RumbleEvents kerb = RumbleDetectEvents(d, At(60 * TICK, Weighted(0.5f, 0.25f)));
+  // the front wheels hit a kerb: a car weight on each of them
+  RumbleEvents kerb = RumbleDetectEvents(d, At(60 * TICK, Weighted(1.0f, 0.25f)));
   CHECK(kerb.bump);
   CHECK(kerb.landing == 0.0f);
   for (int i = 61; i < 120; i++) RumbleDetectEvents(d, At(i * TICK, Weighted(0.25f, 0.25f)));
   // half a second in the air, then all four wheels land with three car weights on them
   for (int i = 120; i < 150; i++) RumbleDetectEvents(d, At(i * TICK, Weighted(0.0f, 0.0f)));
   RumbleEvents landing = RumbleDetectEvents(d, At(150 * TICK, Weighted(0.75f, 0.75f)));
-  CHECK(landing.landing >= RUMBLE_LANDING_MIN);
+  CHECK(landing.landing > 0.0f);
 }
 
 // --- kerbs ---
@@ -412,11 +513,11 @@ TEST_CASE("the baseline is never louder than any event") {
   Drive base;
   double baseline = base.For(1.0, Car(90.0f)).Max();  // flat out on tarmac
 
-  // the faintest knock: a load spike just over the threshold
+  // the faintest knock: a load spike just over the threshold, twice the running level
   Drive bump;
   bump.settings.category[kRumbleImpacts] = 0.0f;
-  bump.For(0.5, Car(0.0f, 0.0f, 0, 0));
-  double knock = bump.For(TICK, Car(0.0f, 0.06f, 0, 0)).Max();
+  bump.For(0.5, Car(0.0f, 0.25f, 0, 0));
+  double knock = bump.For(TICK, Car(0.0f, 0.51f, 0, 0)).Max();
   CHECK(knock > baseline);
 
   // the faintest hit: a speed drop just over 4 m/s

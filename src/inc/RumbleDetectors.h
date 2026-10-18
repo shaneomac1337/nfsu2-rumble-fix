@@ -131,14 +131,23 @@ inline void RumbleDetectCollisions(RumbleCollisionState& s, RumbleImpactState& d
 
 // --- Bumps and landings (ticket 07): wheel-load spikes ---
 // The loads are the snapshot's: each tyre's share of the car's weight (RumbleMapLoads, ticket 15), so the sum is 1 at
-// rest on flat ground, 0 in the air, and a spike is measured in car weights against a slow running level of the sum:
-// only the rise counts, so aero downforce and slopes move the level, not the hits. The game's own FF load jolt
-// (0x406460, the floats at car+0x370) never fires: nothing in the mover writes that field. Its jolt gap (0.15 s) and
-// divisor (4) are kept here as the full-strength spike. The GC counterpart is Shock Bottom (0.25 x the summed shock).
+// rest on flat ground and 0 in the air. A bump is a rise against a slow running level of the sum, measured relative to
+// that level, so downforce (the sum grows to ~1.7-1.9 at 20-60 m/s) doesn't lower the bar: the road's own ripples
+// reach ~1.6x the level, a bump has to double it. A landing needs the car to have been in the air (two or more wheels
+// off the ground within the last RUMBLE_LANDING_WINDOW) and a rise of RUMBLE_LANDING_SPIKE car weights over the load
+// it had there; its strength is the larger of that rise and the time in the air. Without air even the drive's one-tick
+// spikes of ~14 car weights over dips are bumps. Evidence: the drive of 2026-10-18 (docs/research/car-snapshot.md §4).
+// The game's own FF load jolt (0x406460, the floats at car+0x370) never fires: nothing in the mover writes that field.
+// Its jolt gap (0.15 s) and divisor (4) are kept for the full-strength landing. The GC counterpart is Shock Bottom.
 
-const float  RUMBLE_LOAD_MIN_SPIKE  = 0.2f;   // car weights above the running level for a bump
-const float  RUMBLE_LOAD_FULL_SPIKE = 4.0f;   // car weights for full strength, the game's own jolt divisor
-const float  RUMBLE_LANDING_MIN     = 0.5f;   // strength from which a spike plays as a landing
+const float  RUMBLE_BUMP_MIN_RISE   = 1.0f;   // x the running level: a bump doubles the load the car is running on
+const float  RUMBLE_BUMP_FULL_RISE  = 4.0f;   // x the running level for a full-strength bump
+const float  RUMBLE_LOAD_MIN_LEVEL  = 0.5f;   // car weights: the least level a rise is measured against
+const float  RUMBLE_LOAD_FULL_SPIKE = 4.0f;   // car weights over the load in the air for a full-strength landing
+const float  RUMBLE_LANDING_SPIKE   = 1.5f;   // car weights over the load in the air for a landing
+const double RUMBLE_LANDING_WINDOW  = 0.3;    // s from the last tick in the air within which a spike is a landing
+const int    RUMBLE_AIR_WHEELS      = 2;      // wheels off the ground for the car to be in the air
+const float  RUMBLE_LANDING_FULL_AIR = 1.0f;  // s in the air for a full-strength landing
 const double RUMBLE_LOAD_MIN_GAP    = 0.15;   // s between two load hits, as the game's jolt
 const float  RUMBLE_LOAD_LEVEL_TIME = 1.0f;   // s, time constant of the running level
 
@@ -149,7 +158,24 @@ struct RumbleLoadState {
   bool   armed    = true;  // the spike has fallen back since the last hit
   bool   hasHit   = false;
   double hitTime  = 0.0;
+  bool   hasAir   = false;  // a tick in the air: at least RUMBLE_AIR_WHEELS wheels off the ground
+  double airStart = 0.0;    // the first tick of this spell in the air
+  double airTime  = 0.0;    // the last tick in the air
+  float  airLoad  = 0.0f;   // the least summed load in the air within the landing window
+  bool   landed   = false;  // this spell in the air has landed; the next starts once the car is back on the ground
 };
+
+inline void RumbleTrackAir(RumbleLoadState& s, const RumbleDetectorInput& in, float sum) {
+  int off = 0;
+  for (int i = 0; i < 4; i++) off += in.snapshot.onGround[i] ? 0 : 1;
+  if (off < RUMBLE_AIR_WHEELS) s.landed = false;
+  if (off < RUMBLE_AIR_WHEELS || s.landed) return;
+  bool recent = s.hasAir && in.time - s.airTime <= RUMBLE_LANDING_WINDOW && in.time >= s.airTime;
+  s.airLoad   = recent && s.airLoad < sum ? s.airLoad : sum;
+  if (!recent) s.airStart = in.time;
+  s.hasAir    = true;
+  s.airTime   = in.time;
+}
 
 inline void RumbleDetectLoadSpike(RumbleLoadState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   float sum = 0.0f;
@@ -160,19 +186,32 @@ inline void RumbleDetectLoadSpike(RumbleLoadState& s, const RumbleDetectorInput&
     s.level    = sum;
     s.time     = in.time;
     s.armed    = true;
+    s.hasAir   = false;
+    s.landed   = false;
+    RumbleTrackAir(s, in, sum);
     return;
   }
-  float excess = sum - s.level;
-  if (excess < RUMBLE_LOAD_MIN_SPIKE * 0.5f) s.armed = true;
+  float level = s.level > RUMBLE_LOAD_MIN_LEVEL ? s.level : RUMBLE_LOAD_MIN_LEVEL;
+  float rise  = (sum - s.level) / level;
+  if (rise < RUMBLE_BUMP_MIN_RISE * 0.5f) s.armed = true;
   bool due = !s.hasHit || in.time - s.hitTime >= RUMBLE_LOAD_MIN_GAP || in.time < s.hitTime;
-  if (excess > RUMBLE_LOAD_MIN_SPIKE && s.armed && due) {
-    float strength = RumbleClamp01(excess / RUMBLE_LOAD_FULL_SPIKE);
-    if (strength >= RUMBLE_LANDING_MIN) {
-      if (strength > out.landing) out.landing = strength;
-    } else {
-      if (!out.bump || strength > out.bumpStrength) out.bumpStrength = strength;
-      out.bump = true;
-    }
+  bool flown = s.hasAir && in.time - s.airTime <= RUMBLE_LANDING_WINDOW && in.time >= s.airTime;
+  bool hit   = false;
+  if (s.armed && due && flown && sum - s.airLoad >= RUMBLE_LANDING_SPIKE) {
+    float spike    = (sum - s.airLoad) / RUMBLE_LOAD_FULL_SPIKE;
+    float air      = (float)(s.airTime - s.airStart) / RUMBLE_LANDING_FULL_AIR;
+    float strength = RumbleClamp01(spike > air ? spike : air);
+    if (strength > out.landing) out.landing = strength;
+    hit      = true;
+    s.hasAir = false;
+    s.landed = true;
+  } else if (s.armed && due && rise > RUMBLE_BUMP_MIN_RISE) {
+    float strength = RumbleClamp01(rise / RUMBLE_BUMP_FULL_RISE);
+    if (!out.bump || strength > out.bumpStrength) out.bumpStrength = strength;
+    out.bump = true;
+    hit      = true;
+  }
+  if (hit) {
     s.armed   = false;
     s.hasHit  = true;
     s.hitTime = in.time;
@@ -180,6 +219,7 @@ inline void RumbleDetectLoadSpike(RumbleLoadState& s, const RumbleDetectorInput&
   float k = (float)(in.time - s.time) / RUMBLE_LOAD_LEVEL_TIME;
   s.level += (sum - s.level) * (k > 1.0f ? 1.0f : k);
   s.time = in.time;
+  RumbleTrackAir(s, in, sum);
 }
 
 // --- Kerbs (ticket 07): surface classes from the raw surface ids (RumbleSurfaces.h) ---

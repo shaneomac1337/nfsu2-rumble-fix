@@ -73,7 +73,7 @@ Ghidra `D:\GhidraProjects\NFSU2`, `/speed2.exe` (read-only), against troikoss's 
 - The export `0x5A5540` copies it to aux `+0x310+4i` every step (`FLD [EAX+0x164]` at `0x5A58A1`), in wheel order 0-1 front, 2-3 rear.
 - The neighbour `car+0x380+4i` (aux `suspension340`) is the wheel's travel clamped to the spec's rest height minus the ride offset, which `0x5921B0` adds to the wheel render matrix. It is a visual offset that saturates on compression, so it is not a load.
 
-**Scale.** The snapshot divides each load by `mass × 9.8` (`*(car+0x20)+0x110`, the body mass). That gives each wheel's share of the car's weight: 0.25 at rest, a sum of 1 on flat ground, 0 in the air. The ratio is the same whether the mass is in kg or tonnes. The load-spike detector's thresholds then read in car weights above a 1 s running level: a bump from 0.2, a landing from 2 (strength 0.5), full strength at 4. Expected: a kerb under one axle adds a few tenths (a bump). A jump's landing adds several car weights over a level that sank while the car was in the air (a landing). The thresholds are a guess at this scale until the drive below.
+**Scale.** The snapshot divides each load by `mass × 9.8` (`*(car+0x20)+0x110`, the body mass). That gives each wheel's share of the car's weight: 0.25 at rest, a sum of 1 on flat ground, 0 in the air. The ratio is the same whether the mass is in kg or tonnes. The load-spike detector works on this scale; its first thresholds (a bump from 0.2 car weights above a 1 s running level, a landing from 2) were a guess and did not survive the drive below.
 
 **Live check (ticket 15, box 4).** What to look for in the telemetry:
 - On a straight at constant speed, `load0-3` each sit near `mass × 9.8 / 4`. Front and rear differ by the weight split, and they grow a little with speed from aero downforce.
@@ -82,7 +82,28 @@ Ghidra `D:\GhidraProjects\NFSU2`, `/speed2.exe` (read-only), against troikoss's 
 - Over a kerb, the front pair jumps, then the rear pair. On a landing, all four spike well above their resting level.
 - `bump` fires on kerbs and `landing` on the landing, but neither fires on smooth road.
 
-If `bump` fires all the time on smooth road, raise `RUMBLE_LOAD_MIN_SPIKE`. If landings play as bumps, lower `RUMBLE_LANDING_MIN` or `RUMBLE_LOAD_FULL_SPIKE`.
+### Wheel loads, live (drive of 2026-10-18)
+
+380 s, about 60 ticks/s, a 1.1-mass car, surfaces 1 and 16 only (plain road; no kerb id). Replayed offline through a copy of the detector (a script outside the repo; the CSV is not committed).
+
+- **The field is right.** At rest the four raw loads sum to `mass × 9.8` (3.40 + 3.41 + 2.02 + 2.02 = 10.86 against 10.78). With downforce the sum grows to about 1.7-1.9 car weights at 20-60 m/s. A wheel with `ground` 0 carries 0, but the `ground` byte lags: over crests all four loads read 0 for a few ticks while `ground` stays 1.
+- **Road texture.** At speed the sum ripples every tick and jumps from ~1.8 to 2.6-4.4 every quarter second, about 1.2-1.6× the running level. The first detector (a bump at 0.2 car weights over the level) fired 364 bumps on steady road (speed > 5 m/s, no impact near), 63.6 a minute, median gap 0.33 s, median strength 0.08: the constant light ticking the user felt.
+- **Landings without air.** 13 of its 14 landings had no two wheels off the ground in the 30 ticks before. 12 are a single tick of 11-26 car weights with all four wheels down and the sum back near the level on the next tick (compressions over dips); two are a sustained 4 car weights at ~37 m/s.
+- **The real jump** (t ≈ 169.8 s): off a crash on two wheels, 36 ticks with all four in the air, one wheel touches and carries ~1 car weight down a slope, then two wheels slam down from ~0.05 to 2.3 car weights (t ≈ 171.5 s). The first detector played that as a 0.45 bump, because its 1 s level was still up from the crash, and then a full landing 0.95 s later on a one-tick dip spike.
+
+**The detector now** (`RumbleDetectors.h`, host tests in `RumbleSurfaceTests.cpp`):
+- A bump is a rise that doubles the running level (relative, so downforce doesn't lower the bar; the level is floored at 0.5 car weights so a car in the air doesn't bump on the first touch), full strength at 4× the level.
+- A landing needs the car in the air first: two or more wheels off the ground (`ground` bytes, not zero loads, which the road ripples produce at every seam) within 0.3 s before, and a rise of 1.5 car weights over the least load it had there. Strength is the larger of rise ÷ 4 car weights and time in the air ÷ 1 s. One spell in the air lands once; the next starts when three wheels are back down.
+- Without air every spike is at most a bump, the 14-car-weight ones a full-strength bump.
+
+| Replay of the drive | First detector | Now |
+|---|---|---|
+| Bumps on steady road (surfaces 1/16) | 364, 63.6/min, median gap 0.33 s | 31, 5.4/min, median gap 5.6 s (16 of them the one-tick ≥ 8 car-weight dips, 15 below strength 0.5) |
+| Landings with two wheels up in the 30 ticks before | 1 | 4 (the jump at full strength; three crest hops of 0.1-0.25 s at 0.38-0.47, below the heavy-motor gate) |
+| Landings without | 13 | 0 |
+| The jump at t ≈ 171.5 s | a 0.45 bump | a landing, strength 1 |
+
+Still open: no kerb in this drive, so the bump threshold is not checked against a real kerb strike.
 
 Still to fill in from a drive that notes what was under the car: the surface ids seen on each known surface.
 

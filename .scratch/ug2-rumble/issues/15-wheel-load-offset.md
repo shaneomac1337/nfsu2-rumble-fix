@@ -26,3 +26,11 @@
   - Over a kerb the front pair jumps, then the rear. On a landing all four spike far above rest.
   - `bump` fires on kerbs, `landing` on the landing, and neither fires on smooth road.
   - If smooth road keeps firing `bump`, raise `RUMBLE_LOAD_MIN_SPIKE`. If landings come out as bumps, lower `RUMBLE_LOAD_FULL_SPIKE`.
+
+### Drive feedback, 2026-10-18 (branch `ticket/15-wheel-loads`)
+
+- The drive (380 s, plain road only) confirmed the field: the resting sum is `mass × 9.8`, ~1.7-1.9 car weights with downforce at 20-60 m/s. The thresholds were wrong. Evidence and replay table in `docs/research/car-snapshot.md` §4 "Wheel loads, live".
+- Bumps are now relative to the running level: the load has to double it (road ripples reach ~1.6×). Landings need the car in the air first: ≥2 wheels off the ground within 0.3 s, then a rise of 1.5 car weights over the load in the air. Strength is the larger of rise ÷ 4 and air time ÷ 1 s. One spell in the air lands once. Without air every spike is at most a bump.
+- Offline replay of the CSV through a copy of the detector, before → after: steady-road bumps 63.6/min → 5.4/min (median gap 0.33 s → 5.6 s). Landings without preceding air 13 → 0, with air 1 → 4. The t ≈ 169.8 s jump went from a 0.45 bump to a full-strength landing at its touchdown (t ≈ 171.5 s).
+- Host tests through `RumbleDetectEvents` with traces shaped like the CSV: washboard road under downforce, a one-tick 14-car-weight dip and a sustained compression (bumps, no landing), the jump (one full landing, a later dip spike is a bump), a short crest hop landing lighter than the jump, a bounce that lands once.
+- Still open (box 4): no kerb in this drive, so a kerb strike vs the doubled-level bump threshold is unchecked. The next drive should cross kerbs and a pavement.

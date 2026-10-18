@@ -199,7 +199,7 @@ const RumbleEnvelopePoint BumpPoints[] = {{0.0f, 255.0f}, {0.04f, 255.0f}, {0.12
 // where the heavy motor joins: an impact or landing above RUMBLE_HIT_HEAVY_MIN is a proper hit and gets the heavy
 // punch. A bump needs more than RUMBLE_BUMP_HEAVY_MIN, above the strongest kerb knock (the kerb detector sends at most
 // 0.8, at racing speed), so a kerb strip ticks the light motor only and never machine-guns the heavy one; road hits
-// hard enough to matter arrive as landings (a load spike from 0.5 up) and take the hit gate.
+// hard enough to matter arrive as landings (a load spike after time in the air) and take the hit gate.
 const float RUMBLE_HIT_HEAVY_MIN  = 0.4f;
 const float RUMBLE_BUMP_HEAVY_MIN = 0.85f;
 
