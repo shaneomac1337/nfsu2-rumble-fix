@@ -162,8 +162,8 @@ struct RumbleShiftFeel {
 };
 const RumbleShiftFeel RumbleShiftFeels[kShiftPresetCount] = {
     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f},     // off
-    {0.3f, 0.0f, 0.3f, 0.1f, 0.6f},     // low
-    {0.55f, 0.15f, 0.6f, 0.12f, 0.6f},  // medium
+    {0.0f, 0.0f, 0.3f, 0.1f, 0.6f},     // low: the trigger only
+    {0.0f, 0.35f, 0.6f, 0.12f, 0.6f},   // medium: a crisp light-motor tick, no heavy thud; still felt without trigger motors
     {0.9f, 0.45f, 0.9f, 0.16f, 0.6f},   // strong
     {1.0f, 1.0f, 1.0f, 0.22f, 0.8f},    // max
 };
@@ -174,20 +174,22 @@ inline const RumbleShiftFeel& RumbleGetShiftFeel(int preset) {
   return RumbleShiftFeels[preset];
 }
 
-// envelopes from the console Rumble.cpp (time in seconds, value 0-255)
+// pulse envelopes (time in seconds, value 0-255)
 struct RumbleEnvelopePoint {
   float fTime;
   float fValue;
 };
 
-const RumbleEnvelopePoint SmallRumblePoints[] = {{0.0f, 255.0f}, {0.05f, 200.0f}, {0.07f, 80.0f}, {0.8f, 0.0f}};
-const RumbleEnvelopePoint BigRumblePoints[]   = {{0.0f, 255.0f}, {0.15f, 255.0f}, {0.2f, 120.0f}, {1.2f, 0.0f}};
 // shift timing cues (not from the console code): Perfect = light double tap, Miss = rough buzz
 const RumbleEnvelopePoint PerfectShiftPoints[] = {{0.0f, 255.0f}, {0.07f, 255.0f}, {0.07f, 0.0f}, {0.13f, 0.0f}, {0.13f, 255.0f}, {0.2f, 255.0f}, {0.2f, 0.0f}};
 const RumbleEnvelopePoint MissShiftPoints[]    = {{0.0f, 255.0f}, {0.15f, 180.0f}, {0.15f, 0.0f}};
 // the same cues on the right trigger: Perfect = one crisp tick, Miss = two
 const RumbleEnvelopePoint TriggerPerfectPoints[] = {{0.0f, 255.0f}, {0.03f, 255.0f}, {0.03f, 0.0f}};
 const RumbleEnvelopePoint TriggerMissPoints[]    = {{0.0f, 255.0f}, {0.025f, 255.0f}, {0.025f, 0.0f}, {0.085f, 0.0f}, {0.085f, 255.0f}, {0.11f, 255.0f}, {0.11f, 0.0f}};
+// impact and landing pulse (not from the console code, ADR 0003): a full heavy-motor punch that is over by 0.3 s, so the
+// heavy motor never drags through a mushy fade, and a short light-motor rattle as the tail
+const RumbleEnvelopePoint ImpactPunchPoints[]  = {{0.0f, 255.0f}, {0.12f, 255.0f}, {0.3f, 0.0f}};
+const RumbleEnvelopePoint ImpactRattlePoints[] = {{0.0f, 255.0f}, {0.05f, 200.0f}, {0.12f, 110.0f}, {0.55f, 0.0f}};
 // kerb / bump thump (not from the console code): one sharp knock per wheel, so crossing a kerb gives the natural front-rear double knock
 const RumbleEnvelopePoint BumpPoints[] = {{0.0f, 255.0f}, {0.04f, 255.0f}, {0.12f, 0.0f}};
 
@@ -450,14 +452,15 @@ class RumbleEffects {
     m.Mixer.Begin(settings, dt);
     if (!countdown) {
       m.Mixer.AddPulse(kRumbleImpacts, m.PulseLeft.GetValue(), m.PulseRight.GetValue());
-      m.Mixer.AddTexture(kRumbleImpacts, m.ScrapeTexture, m.fScrapeLevel * 0.1f, m.fScrapeLevel * 0.4f);
+      m.Mixer.AddTexture(kRumbleImpacts, m.ScrapeTexture, 0.0f, m.fScrapeLevel * 0.4f);  // grinding, not hitting: light only
 
       m.Mixer.AddPulse(kRumbleSurface, m.BumpLeft.GetValue(), m.BumpRight.GetValue());
       m.Mixer.AddPulse(kRumbleSurface, m.LandingLeft.GetValue(), m.LandingRight.GetValue());
       MixTyres(car, dt);
 
       m.Mixer.AddPulse(kRumbleCar, m.NOSKick.GetValue(), m.NOSKick.GetValue() * 0.3f);
-      m.Mixer.AddTexture(kRumbleCar, m.NOSTexture, car.nosEngaged ? 0.15f : 0.0f, car.nosEngaged ? 0.30f : 0.0f);
+      // the kick is a heavy pulse; the sustain is a texture, so light only
+      m.Mixer.AddTexture(kRumbleCar, m.NOSTexture, 0.0f, car.nosEngaged ? 0.30f : 0.0f);
       m.Mixer.AddPulse(kRumbleCar, m.ShiftTick.GetValue() * shift.fLeft, m.ShiftTick.GetValue() * shift.fRight);
       m.Mixer.AddPulse(kRumbleCar, m.ShiftCueLeft.GetValue(), m.ShiftCueRight.GetValue());
     }
@@ -494,19 +497,21 @@ class RumbleEffects {
   void StartEvents(const RumbleCarSnapshot& car, const RumbleEvents& e, const RumbleShiftFeel& shift) {
     if (e.impact > 0.0f) {
       float strength = RumbleClamp01(e.impact);
-      m.PulseRight.Start(SmallRumblePoints, _countof(SmallRumblePoints), strength);
+      m.PulseRight.Start(ImpactRattlePoints, _countof(ImpactRattlePoints), strength);
       // the heavy motor only kicks in for proper hits
-      if (strength > 0.4f) m.PulseLeft.Start(BigRumblePoints, _countof(BigRumblePoints), strength);
+      if (strength > 0.4f) m.PulseLeft.Start(ImpactPunchPoints, _countof(ImpactPunchPoints), strength);
     }
     if (e.landing > 0.0f) {
       float strength = RumbleClamp01(e.landing);
-      m.LandingRight.Start(SmallRumblePoints, _countof(SmallRumblePoints), strength);
-      if (strength > 0.4f) m.LandingLeft.Start(BigRumblePoints, _countof(BigRumblePoints), strength);
+      m.LandingRight.Start(ImpactRattlePoints, _countof(ImpactRattlePoints), strength);
+      if (strength > 0.4f) m.LandingLeft.Start(ImpactPunchPoints, _countof(ImpactPunchPoints), strength);
     }
     if (e.bump) {
-      float strength = 0.35f + 0.65f * RumbleClamp01(e.bumpStrength);
-      m.BumpLeft.Start(BumpPoints, _countof(BumpPoints), strength * 0.8f);
+      // every bump ticks the light motor; the heavy motor joins only for hard ones, so a kerb strip doesn't machine-gun it
+      float bump     = RumbleClamp01(e.bumpStrength);
+      float strength = 0.35f + 0.65f * bump;
       m.BumpRight.Start(BumpPoints, _countof(BumpPoints), strength * 0.5f);
+      if (bump > 0.3f) m.BumpLeft.Start(BumpPoints, _countof(BumpPoints), strength * 0.8f);
     }
     if (e.nosEngage && car.nosEngaged) m.NOSKick.Start(1.0f, 0.5f, 0.5f);                   // PS2: 2 s, shortened
     if (e.gearShift && shift.fTime > 0.0f) m.ShiftTick.Start(1.0f, shift.fFloor, shift.fTime);  // PS2 uses 0.4 for 0.5 s
@@ -578,17 +583,15 @@ class RumbleEffects {
       }
     }
 
-    // lockup: a tyre juddering against the road, light motor buzz with a ~7 Hz heavy motor stutter (the heavy motor
-    // can't spin up and down fast enough for more)
-    m.fLockupPhase += dt * 7.0f;
-    m.fLockupPhase -= floorf(m.fLockupPhase);
-    float stutter = m.fLockupPhase < 0.5f ? 1.0f : 0.3f;
-    m.Mixer.AddTexture(kRumbleTyres, m.LockupTexture, lockup > 0.0f ? (0.15f + 0.25f * lockup) * stutter : 0.0f, lockup > 0.0f ? 0.25f + 0.35f * lockup : 0.0f);
-    // wheelspin: smooth light-motor whirr with a bit of weight
-    m.Mixer.AddTexture(kRumbleTyres, m.SpinTexture, spin > 0.0f ? 0.1f * spin : 0.0f, spin > 0.0f ? 0.15f + 0.3f * spin : 0.0f);
+    // The tyre textures are continuous, so they stay off the heavy motor (ADR 0003): the light motor and the triggers
+    // carry them.
+    // lockup: a tyre juddering against the road, a light-motor buzz (the left trigger pulses it, MixTriggers)
+    m.Mixer.AddTexture(kRumbleTyres, m.LockupTexture, 0.0f, lockup > 0.0f ? 0.25f + 0.35f * lockup : 0.0f);
+    // wheelspin: smooth light-motor whirr
+    m.Mixer.AddTexture(kRumbleTyres, m.SpinTexture, 0.0f, spin > 0.0f ? 0.15f + 0.3f * spin : 0.0f);
 
-    // slides: the per-surface skid wave on the heavy motor (front wheels x0.25 like the PS2), plus a light hiss on the
-    // light motor
+    // slides: a light hiss, and the per-surface skid wave (front wheels x0.25 like the PS2) on the light motor too,
+    // whichever is stronger; the wave data is authored for a single big motor, so its heavy channels play here
     float skid = 0.0f;
     m.SkidWave.Begin();
     for (int i = 0; i < wheels; i++) {
@@ -600,7 +603,9 @@ class RumbleEffects {
     float waveLeft, waveRight;
     m.SkidWave.Sample(dt, waveLeft, waveRight);
     float slide = RumbleClamp01((skid - RUMBLE_SLIDE_MIN_SKID) / (RUMBLE_SLIDE_FULL_SKID - RUMBLE_SLIDE_MIN_SKID));
-    m.Mixer.AddTexture(kRumbleTyres, m.SlideTexture, waveLeft * RUMBLE_SKID_WAVE_SCALE, slide > 0.0f ? 0.05f + 0.15f * slide : 0.0f);
+    float hiss  = slide > 0.0f ? 0.05f + 0.15f * slide : 0.0f;
+    float wave  = (waveLeft > waveRight ? waveLeft : waveRight) * RUMBLE_SKID_WAVE_SCALE;
+    m.Mixer.AddTexture(kRumbleTyres, m.SlideTexture, 0.0f, wave > hiss ? wave : hiss);
 
     m.fLockupLevel = lockup;
     m.fSpinLevel   = spin;
@@ -696,7 +701,6 @@ class RumbleEffects {
     float              fLockupLevel;  // 0-1, this tick
     float              fSpinLevel;
     float              fSlideLevel;
-    float              fLockupPhase;  // main motor stutter
     float              fSpinPhase;
     float              fTriggerLockupPhase;  // LT pulses
     RumbleTextureState TriggerLockupTexture;
