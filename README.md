@@ -23,6 +23,8 @@ To uninstall, delete the two files (and the `.log`). To turn rumble off but keep
 
 Building from source: open `src\NFSU2_Rumble.sln` (Visual Studio 2022 or later, v143 toolset, Win32) or run MSBuild with `-p:Configuration=Release -p:Platform=Win32`. The ASI lands in `build\Release\`. The build also runs the host-side tests.
 
+The build also makes `build\Release\NFSU2_Rumble_Calibrate.exe`, a console tool for measuring a pad's motors. It isn't part of the mod and doesn't need the game or the ini. Run it with the pad in your hands (`NFSU2_Rumble_Calibrate.exe [pad]`, pad 0 - 3, default the first connected one). It plays the heavy motor, then the light motor, from 2 % to 40 % in 2 % steps, each for 1.5 s with a second of silence between, and prints each level as it plays. The lowest level you clearly feel spinning is that motor's floor. Weaker levels feel like a dull wobble or nothing, so the mod plays them as nothing. The motor floor constants in `src\inc\RumbleCore.h` come from this measurement. Ctrl+C stops it, and the motors are always switched off on exit.
+
 ## Settings
 
 Everything is in the `[Rumble]` section of `NFSU2_Rumble.ini`, next to the ASI. Edit it, save it, then restart the game. A missing key, or a value that isn't a number, keeps the default. Strengths are clamped to 0.0 - 2.0 and the choices to their range, the same way MW does it.
