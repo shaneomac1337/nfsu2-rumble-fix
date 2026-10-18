@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Cruising on tarmac: heavy = 0, light small and non-zero (at or above the light floor)
 - [x] Standstill outside the countdown: both motors 0; slowing to a stop fades the Baseline to 0

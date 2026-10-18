@@ -7,7 +7,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Soft bump: heavy = 0, light > 0. Hard bump: heavy > 0
 - [x] Medium shift: heavy = 0, light > 0, right trigger > 0. Strong shift: heavy > 0. Low shift: both motors 0, right trigger > 0

@@ -1,6 +1,6 @@
 # Spec: rumble feel retune (heavy motor for pulses, motor floor)
 
-Status: ready-for-agent
+Status: resolved
 
 Source research: `docs/research/racing-rumble-best-practices.md`. Decisions: `docs/adr/0003-heavy-motor-for-pulses-and-rough-ground.md` (and ADR 0001, 0002). Vocabulary: `GLOSSARY.md` (Baseline, Motor floor and Redline hint were sharpened or added for this spec).
 

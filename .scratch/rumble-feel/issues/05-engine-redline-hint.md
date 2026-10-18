@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Driving at mid revs: both motors 0 (no other effects running)
 - [x] Driving near the top of the revs: light > 0, heavy = 0

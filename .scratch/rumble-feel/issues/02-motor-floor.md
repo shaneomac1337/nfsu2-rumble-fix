@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Tests through `RumbleEffects::Update`: any non-zero motor output is at or above that motor's floor; lowering Intensity makes a weak effect drop to 0 instead of going under the floor; a fading effect cuts to 0 once it passes under the floor
 - [x] Trigger levels are unaffected by the floor

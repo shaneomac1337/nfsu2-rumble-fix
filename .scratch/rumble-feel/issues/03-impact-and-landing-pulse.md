@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Strong impact: heavy at full on the first tick, heavy = 0 by about 0.3 s, light still non-zero just after
 - [x] Weak impact (and a light tap on a car): heavy = 0, light > 0

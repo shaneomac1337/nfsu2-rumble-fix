@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Wheelspin, lockup, slides, scrape and NOS sustain each give heavy = 0 and light > 0 (at or above the light floor at a typical strength)
 - [x] NOS kick still gives heavy > 0
