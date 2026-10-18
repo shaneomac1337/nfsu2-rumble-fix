@@ -10,16 +10,17 @@ namespace {
 
 const double TICK = 1.0 / 60.0;
 
-// a live tick of the player's car at the given speed (m/s along x), with all four wheel loads at `load`, on raw
-// UG2 surface ids front / rear; the wheels on an axle with a surface id touch the ground (ground bytes 1), those on
-// id 0 are in the air
+// a live tick of the player's car at the given speed (m/s along x), with each wheel carrying `load` car weights (as
+// the game's raw tyre load, mass x 9.8 x load), on raw UG2 surface ids front / rear; the wheels on an axle with a
+// surface id touch the ground (ground bytes 1), those on id 0 are in the air
 RumbleUG2Car Car(float speed, float load = 0.0f, int surfaceFront = 1, int surfaceRear = 1) {
   RumbleUG2Car car = {};
   car.driverType   = 1;
   car.velocity[0]  = speed;
   car.speed        = speed;
   car.gear         = 4;
-  for (int i = 0; i < 4; i++) car.load[i] = load;
+  car.mass         = 1400.0f;
+  for (int i = 0; i < 4; i++) car.load[i] = load * car.mass * 9.8f;
   car.surface[0] = surfaceFront;
   car.surface[1] = surfaceRear;
   for (int i = 0; i < 4; i++) car.ground[i] = car.surface[i / 2] != 0 ? 1 : 0;
@@ -58,7 +59,7 @@ TEST_CASE("a bigger load spike is a stronger bump, and a big one is a landing") 
   }
   RumbleDetectorState d;
   RumbleDetectEvents(d, At(0.0, Car(20.0f)));
-  RumbleEvents e = RumbleDetectEvents(d, At(TICK, Car(20.0f, 1.0f)));  // summed load 4: the game's full jolt
+  RumbleEvents e = RumbleDetectEvents(d, At(TICK, Car(20.0f, 1.0f)));  // 4 car weights: the game's full jolt
   CHECK(e.landing == doctest::Approx(1.0f));
 }
 
@@ -87,6 +88,36 @@ TEST_CASE("a load spike is not a bump when paused, in a replay, or right after a
   CHECK_FALSE(RumbleDetectEvents(d, At(2 * TICK, Car(20.0f, 0.3f), kRumbleReplay)).bump);
   // the first live tick after the pause has nothing to compare with
   CHECK_FALSE(RumbleDetectEvents(d, At(3 * TICK, Car(20.0f, 0.3f))).bump);
+}
+
+namespace {
+
+// a 1400 kg car whose wheels carry the given shares of its weight, as the game's raw tyre loads (car+0x350, mass x
+// 9.8 split over the wheels); a wheel with no load is in the air
+RumbleUG2Car Weighted(float front, float rear) {
+  RumbleUG2Car car = Car(20.0f);
+  for (int i = 0; i < 4; i++) {
+    float share   = i < 2 ? front : rear;
+    car.load[i]   = share * 1400.0f * 9.8f;
+    car.ground[i] = share > 0.0f ? 1 : 0;
+  }
+  return car;
+}
+
+}  // namespace
+
+TEST_CASE("from the game's raw tyre loads: a kerb under the front wheels is a bump, a jump's landing is a landing") {
+  RumbleDetectorState d;
+  for (int i = 0; i < 60; i++) CHECK_FALSE(RumbleDetectEvents(d, At(i * TICK, Weighted(0.25f, 0.25f))).bump);
+  // the front wheels ride up a kerb: half a car weight more between them
+  RumbleEvents kerb = RumbleDetectEvents(d, At(60 * TICK, Weighted(0.5f, 0.25f)));
+  CHECK(kerb.bump);
+  CHECK(kerb.landing == 0.0f);
+  for (int i = 61; i < 120; i++) RumbleDetectEvents(d, At(i * TICK, Weighted(0.25f, 0.25f)));
+  // half a second in the air, then all four wheels land with three car weights on them
+  for (int i = 120; i < 150; i++) RumbleDetectEvents(d, At(i * TICK, Weighted(0.0f, 0.0f)));
+  RumbleEvents landing = RumbleDetectEvents(d, At(150 * TICK, Weighted(0.75f, 0.75f)));
+  CHECK(landing.landing >= RUMBLE_LANDING_MIN);
 }
 
 // --- kerbs ---

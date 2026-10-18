@@ -23,7 +23,8 @@ Date: 2026-10-17. Ticket: `.scratch/ug2-rumble/issues/04-live-car-snapshot-telem
 | Throttle | `car->input30` (`car+0x30`) `+0x20C` (float 0-1) | setter `0x5EB910`, called by the pedals with the throttle value | unconfirmed (static) |
 | Handbrake | input `+0x210` (float) | setter `0x5EB900`; the pedals pass 1.0 while the start hold is on, otherwise the handbrake input | candidate, unconfirmed (static) |
 | Brake | input `+0x214` (float) | setter `0x5EB8F0`; the pedals pass the brake (or throttle when reversing), and `0.5` on an online pause | candidate, unconfirmed (static) |
-| Wheel loads ×4 | `car+0x370..+0x37C` (floats) | `0x406460` sums them and jolts above `_clutchReleasedThreshold` (0.05) | unconfirmed (static); which wheel is which is unknown |
+| Wheel loads ×4 | `car+0x350+4i` (floats, mass × m/s²) | each tyre's normal load `wheel+0x164`, copied by the mover export `0x5A5540`; the grip limit in `PrepareForces 0x5A8280`. Wheel order 0-1 front, 2-3 rear. **Not** `car+0x370`, which `0x406460` sums but nothing writes (§4, ticket 15) | unconfirmed (static) |
+| Mass | `*(car+0x20)+0x110` (float) | `MoverBody::RefreshParameters 0x59B940` copies it into the body (`+0x164`, inverse at `+0x168`); the impact rumble divides by it (`collision-events.md`). The snapshot divides the wheel loads by `mass × 9.8` | unconfirmed (static) |
 | Surface flags | `car+0x390`, `car+0x391` (bytes) | `0x406460` starts FF effect 9 when both are 0 and stops it when either is set. Meaning unknown | unconfirmed (static) |
 | Surface ids | `car+0x394`, `car+0x398` (int) | `0x406460` maps ids 8-11 and 15-17 to `SetSurface` levels, and rumbles on id **13** above `_forceFeedbackRumbleSpeed` (23 m/s) | unconfirmed (static); meanings and front/rear vs left/right unknown |
 | NOS start tick | `car+0x460` (int; nitrous block `car+0x40`, `+0x420`) | `StartNitrous 0x59FAF0` stores the clock, `FinishNitrous 0x592500` writes 0; 0 or `0x7FFFFFFF` = not burning. The snapshot's `nosEngaged` (ticket 09, `nos.md`) | unconfirmed (static) |
@@ -48,15 +49,40 @@ Order: menus, then paused, then replay, then intro, then countdown, else driving
 
 ## 3. Telemetry log
 
-`Telemetry = 1` writes `<asi name>_telemetry_<YYYYMMDD-HHMMSS>.csv` next to the ASI, a new file per game start: a header, then one line per sampled tick, flushed at least every 0.5 s and on DLL detach. Columns: `time` (QPC s), `frame`, `device`, `state`, the raw globals `flow, gameFlow, replay, raceStage` (`-` for a null pointer), then `driverType, speed, speed42C, vx, vy, vz, gear` (raw), `pendingShift, rpm, gas, brake, handBrake, load0-3, surface0, surface1, surfaceFlag0, surfaceFlag1, nosEngaged, nosStart, nosLeft`. The drag shift timing `dragRace, shiftBonus, gearGrind` (ticket 12) sits between `raceStage` and `driverType`. The last five columns, `outHeavy, outLight, outLT, outRT, outPath`, are what the pad was left at after the tick, in percent, and `triggers` or `xinput`. When a car pointer is bad, the car columns are empty and `NFSU2_Rumble.log` gets one `snapshot skipped` line.
+`Telemetry = 1` writes `<asi name>_telemetry_<YYYYMMDD-HHMMSS>.csv` next to the ASI, a new file per game start: a header, then one line per sampled tick, flushed at least every 0.5 s and on DLL detach. Columns: `time` (QPC s), `frame`, `device`, `state`, the raw globals `flow, gameFlow, replay, raceStage` (`-` for a null pointer), then `driverType, speed, speed42C, vx, vy, vz, gear` (raw), `pendingShift, rpm, gas, brake, handBrake, load0-3, mass, surface0, surface1, surfaceFlag0, surfaceFlag1, nosEngaged, nosStart, nosLeft`. The drag shift timing `dragRace, shiftBonus, gearGrind` (ticket 12) sits between `raceStage` and `driverType`. The last five columns, `outHeavy, outLight, outLT, outRT, outPath`, are what the pad was left at after the tick, in percent, and `triggers` or `xinput`. When a car pointer is bad, the car columns are empty and `NFSU2_Rumble.log` gets one `snapshot skipped` line.
 
 ## 4. Live results
 
 First live drives, 2026-10-17 (fix/idle-rumble), XtendedInput 2.7 + Widescreen Fix, a Series pad on the trigger path:
 
-- **Wrong:** `load0-3` (`car+0x370`) read 0.000 for the whole drive, so load-spike bumps and landings never fire. Ticket 15.
+- **Wrong:** `load0-3` (`car+0x370`) read 0.000 for the whole drive, so load-spike bumps and landings never fire. Ticket 15, explained statically below: nothing writes that field; the reader now takes `car+0x350`.
 - **Wrong mapping:** surface id 16 (SIDEWALK) came and went every few seconds mid-road at speed (about 9 % of fast frames), so the pavement knock fired about 48 times in 3 minutes at up to 80 %. 16 is now plain road and the pavement knock is gone (§6).
 - **Plausible:** `rpm` (850 idle, about 7400 top), `gas`, `gear`, `speed`, `ground0-3`, `slip`, the surface ids 1 (road) and 8 (dirt), `driverType` and the game states.
+
+### Wheel loads (ticket 15, static, 2026-10-18)
+
+Ghidra `D:\GhidraProjects\NFSU2`, `/speed2.exe` (read-only), against troikoss's `Drivetrain.h`, `VehicleMover.h`, `SuspensionArm.cpp` and `PhysicsMoverUpdate.cpp` at `1087484`. The car's `+0x40` block is the mover's `DrivetrainAuxiliary` (§5), so car offset = aux offset + 0x40.
+
+**Why `car+0x370` reads 0.** It is aux `+0x330` (troikoss's `accumulated330`). The only code that writes it is `0x5920B0` (one caller, `0x633EC8`), which zeroes it with the rest of a wheel's state when the wheel's flag changes. The mover export `0x5A5540` fills every per-wheel array around it (aux `+0x2F0` spin, `+0x300`, `+0x310`, `+0x320`, `+0x340`, `+0x350` contact, `+0x354` surface, `+0x364`, `+0x374` slip/skid, `+0x394`) and skips `+0x330`. An instruction search finds no other store to `[reg + 0x330]` or `[reg + 0x370]` on a car. The FF code `0x406460` only reads it, after its own device check, so whether an FF device is present makes no difference: the field is never written in the PC build, and the FF's load jolt (sum > 0.05, ÷ 4) never fires there either.
+
+**The real load: `car+0x350+4i` = aux `wheelLoad310` = `wheel+0x164`.**
+- `0x5B0520` (the mover step) calls `DrivetrainWheel::SetContact 0x59D160(contact80, force24)` for each suspension arm (`MoverArm`, mover `+0x28+4i`), passing the arm's spring force `force24`.
+- `SetContact` stores `wheel+0x164 = force24 × max(0.3, 4·d − 3)`, `d` a dot product of the contact normal with the wheel frame (the factor is 1 on flat ground and falls to 0.3 on a steep slope), and **0 when the force is not positive** (the wheel off the ground).
+- `force24` (`MoverArm::UpdateAfterIntegration 0x5A8790`) = damping × travel rate + (1 + progression × compression) × stiffness × travel + `extra88`, plus anti-roll; 0 without contact. `extra88` is the static preload `VehicleMover::RefreshLoads 0x5AB990` sets: `(mass × bodyGravity + aero downforce) × axle share`, with `bodyGravity` at `0x7FBEF0` = **9.8** and the four shares summing to 1. So at rest on flat ground the four loads sum to `mass × 9.8`.
+- `PrepareForces 0x5A8280` uses `wheel+0x164` as the tyre's normal load: the friction limit is `wheel+0x164 × surface grip × tyre grip`. That is what makes it the load and not just a spring value.
+- The export `0x5A5540` copies it to aux `+0x310+4i` every step (`FLD [EAX+0x164]` at `0x5A58A1`), in wheel order 0-1 front, 2-3 rear.
+- The neighbour `car+0x380+4i` (aux `suspension340`) is the wheel's travel clamped to the spec's rest height minus the ride offset, which `0x5921B0` adds to the wheel render matrix. It is a visual offset that saturates on compression, so it is not a load.
+
+**Scale.** The snapshot divides each load by `mass × 9.8` (`*(car+0x20)+0x110`, the body mass). That gives each wheel's share of the car's weight: 0.25 at rest, a sum of 1 on flat ground, 0 in the air. The ratio is the same whether the mass is in kg or tonnes. The load-spike detector's thresholds then read in car weights above a 1 s running level: a bump from 0.2, a landing from 2 (strength 0.5), full strength at 4. Expected: a kerb under one axle adds a few tenths (a bump). A jump's landing adds several car weights over a level that sank while the car was in the air (a landing). The thresholds are a guess at this scale until the drive below.
+
+**Live check (ticket 15, box 4).** What to look for in the telemetry:
+- On a straight at constant speed, `load0-3` each sit near `mass × 9.8 / 4`. Front and rear differ by the weight split, and they grow a little with speed from aero downforce.
+- `mass` is constant and non-zero.
+- The loads go to 0 on wheels whose `ground` is 0.
+- Over a kerb, the front pair jumps, then the rear pair. On a landing, all four spike well above their resting level.
+- `bump` fires on kerbs and `landing` on the landing, but neither fires on smooth road.
+
+If `bump` fires all the time on smooth road, raise `RUMBLE_LOAD_MIN_SPIKE`. If landings play as bumps, lower `RUMBLE_LANDING_MIN` or `RUMBLE_LOAD_FULL_SPIKE`.
 
 Still to fill in from a drive that notes what was under the car: the surface ids seen on each known surface.
 

@@ -130,13 +130,14 @@ inline void RumbleDetectCollisions(RumbleCollisionState& s, RumbleImpactState& d
 }
 
 // --- Bumps and landings (ticket 07): wheel-load spikes ---
-// The game's FF jolts when the four floats at car+0x370 sum above 0.05, at clamp(sum / 4) strength and at most every
-// 0.15 s (0x406460, forceFeedbackLoadDivisor 0x783AD0). The GC counterpart is Shock Bottom (0.25 x the summed
-// per-wheel shock). Whether the values are shock impulses (near 0 between bumps) or loads (always well above 0) is
-// unconfirmed, so a spike is measured against a slow running level of the sum: either way only the rise counts.
+// The loads are the snapshot's: each tyre's share of the car's weight (RumbleMapLoads, ticket 15), so the sum is 1 at
+// rest on flat ground, 0 in the air, and a spike is measured in car weights against a slow running level of the sum:
+// only the rise counts, so aero downforce and slopes move the level, not the hits. The game's own FF load jolt
+// (0x406460, the floats at car+0x370) never fires: nothing in the mover writes that field. Its jolt gap (0.15 s) and
+// divisor (4) are kept here as the full-strength spike. The GC counterpart is Shock Bottom (0.25 x the summed shock).
 
-const float  RUMBLE_LOAD_MIN_SPIKE  = 0.2f;   // summed load above the running level for a bump
-const float  RUMBLE_LOAD_FULL_SPIKE = 4.0f;   // full strength, the game's own jolt divisor
+const float  RUMBLE_LOAD_MIN_SPIKE  = 0.2f;   // car weights above the running level for a bump
+const float  RUMBLE_LOAD_FULL_SPIKE = 4.0f;   // car weights for full strength, the game's own jolt divisor
 const float  RUMBLE_LANDING_MIN     = 0.5f;   // strength from which a spike plays as a landing
 const double RUMBLE_LOAD_MIN_GAP    = 0.15;   // s between two load hits, as the game's jolt
 const float  RUMBLE_LOAD_LEVEL_TIME = 1.0f;   // s, time constant of the running level
@@ -152,7 +153,7 @@ struct RumbleLoadState {
 
 inline void RumbleDetectLoadSpike(RumbleLoadState& s, const RumbleDetectorInput& in, RumbleEvents& out) {
   float sum = 0.0f;
-  for (int i = 0; i < 4; i++) sum += in.car.load[i];
+  for (int i = 0; i < 4; i++) sum += in.snapshot.load[i];
   bool live = RumbleIsLive(in.snapshot.state);
   if (!live || !s.hasLevel || in.time - s.time > RUMBLE_DETECTOR_MAX_GAP || in.time < s.time) {
     s.hasLevel = live;

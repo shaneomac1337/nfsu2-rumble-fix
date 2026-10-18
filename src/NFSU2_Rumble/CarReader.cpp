@@ -40,7 +40,6 @@ const uintptr_t kCarMoverType   = 0x28;  // 1 = human
 const uintptr_t kCarInput       = 0x30;  // input30 (MoverInput)
 const uintptr_t kCarMover       = 0x34;  // mover34
 const uintptr_t kCarVelocity    = 0x70;
-const uintptr_t kCarLoad        = 0x370;
 const uintptr_t kCarSurface     = 0x394;
 const uintptr_t kCarSpeed       = 0x42C;
 const uintptr_t kCarGear        = 0x434;
@@ -51,6 +50,10 @@ const uintptr_t kCarNosStart = 0x40 + 0x420;  // start tick of the burn, 0 / 0x7
 // tyres (ticket 10): the car's DrivetrainAuxiliary copy (car+0x40) of each wheel, written by the mover export 0x5A5540
 const uintptr_t kCarWheelGround = 0x390;  // 4 bytes, wheel+0x11C; the FF's two surface flags are wheels 0-1
 const uintptr_t kCarWheelSlip   = 0x3B4;  // 4 x {slip wheel+0x100, skid wheel+0x104}, stride 8
+// wheel loads (ticket 15): each tyre's normal load, wheel+0x164 (SetContact 0x59D160: suspension force x slope factor),
+// which PrepareForces 0x5A8280 takes as the grip limit. Not car+0x370: the FF code 0x406460 sums that, but nothing in
+// the mover writes it, so it stays 0 (docs/research/car-snapshot.md)
+const uintptr_t kCarWheelLoad   = 0x350;
 
 // mover34 (HasPendingShift 0x5ECD70 reads +0x4C, then +0x48)
 const uintptr_t kMoverDrivetrain   = 0x4C;  // the drivetrain
@@ -113,7 +116,8 @@ bool RumbleReadCar(const void* carPtr, RumbleUG2Car& out) {
     out.gas          = RumbleAt<float>(input, kInputGas);
     out.handBrake    = RumbleAt<float>(input, kInputHandBrake);
     out.brake        = RumbleAt<float>(input, kInputBrake);
-    for (int i = 0; i < 4; i++) out.load[i] = RumbleAt<float>(car, kCarLoad + 4 * i);
+    for (int i = 0; i < 4; i++) out.load[i] = RumbleAt<float>(car, kCarWheelLoad + 4 * i);
+    out.mass = tuning ? RumbleAt<float>(tuning, kTuningMass) : 0.0f;
     for (int i = 0; i < 2; i++) {
       out.surfaceFlag[i] = RumbleAt<unsigned char>(car, kCarWheelGround + i);
       out.surface[i]     = RumbleAt<int>(car, kCarSurface + 4 * i);
