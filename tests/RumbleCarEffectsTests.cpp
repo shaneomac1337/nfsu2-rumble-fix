@@ -167,7 +167,7 @@ TEST_CASE("the countdown plays no gear knock, NOS or shift-timing cue, on the mo
   CHECK(out.rightTrigger == 0);
 }
 
-// --- engine: the redline hint while driving, the engine running on the grid in the countdown ---
+// --- engine: the shimmer and the redline hint while driving, the engine running on the grid in the countdown ---
 
 namespace {
 
@@ -189,15 +189,38 @@ RumbleSettings Loud() {
 
 }  // namespace
 
-TEST_CASE("driving at idle and mid revs the engine is silent, even turned all the way up") {
-  RumbleSettings s = Loud();
-  RumbleEffects  idle, mid;
-  RumbleLevels   atIdle = idle.Update(Revving(1000.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels   atMid  = mid.Update(Revving(5200.0f), RumbleEvents(), 0.0, s);
+TEST_CASE("driving, the running engine shimmers faintly on the light motor at idle and mid revs, under the redline hint and the gear knock") {
+  RumbleSettings    s;
+  RumbleEffects     idle, mid, hint, knock;
+  RumbleLevels      atIdle  = idle.Update(Revving(1000.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels      atMid   = mid.Update(Revving(5200.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels      atHint  = hint.Update(Revving(7400.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels      atKnock = knock.Update(Car(), Shift(), 0.0, s);  // medium: a light-motor tick
   CHECK(atIdle.left == 0);
-  CHECK(atIdle.right == 0);
   CHECK(atMid.left == 0);
-  CHECK(atMid.right == 0);
+  CHECK(atIdle.right > 0);
+  CHECK(atMid.right > 0);
+  CHECK(atIdle.right < atHint.right);
+  CHECK(atMid.right < atHint.right);
+  CHECK(atIdle.right < atKnock.right);
+}
+
+TEST_CASE("a stopped car with the engine running shimmers too, outside the countdown") {
+  RumbleSettings    s;
+  RumbleCarSnapshot car = Revving(1000.0f);
+  car.speed             = 0.0f;
+  RumbleEffects fx;
+  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, s);
+  CHECK(out.left == 0);
+  CHECK(out.right > 0);
+}
+
+TEST_CASE("the engine shimmer lasts a long drive, through the fatigue fade, and the heavy motor stays still") {
+  RumbleSettings s;
+  RumbleEffects  fx;
+  RumbleLevels   end = Hold(fx, Revving(1000.0f), 0.0, 12.0, s);
+  CHECK(end.left == 0);
+  CHECK(end.right > 0);
 }
 
 TEST_CASE("near the top of the revs the redline hint buzzes the light motor only, at the default settings") {
@@ -217,7 +240,8 @@ TEST_CASE("the redline hint grows towards the top of the revs and follows them f
   REQUIRE(low.right > 0);
   CHECK(high.right > low.right);
   CHECK(high.left == 0);
-  CHECK(mid.right == 0);
+  CHECK(mid.right > 0);  // back to the shimmer
+  CHECK(mid.right < low.right);
 }
 
 TEST_CASE("the redline hint lasts while the revs stay up, through the fatigue fade") {
@@ -230,25 +254,43 @@ TEST_CASE("the redline hint lasts while the revs stay up, through the fatigue fa
   CHECK(end.left == 0);
 }
 
-TEST_CASE("a stopped car revving to the redline outside the countdown is silent, even turned all the way up") {
-  RumbleCarSnapshot car = Revving(7900.0f);
-  car.speed             = 0.0f;
-  RumbleEffects fx;
-  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, Loud());
+TEST_CASE("a stopped car revving to the redline outside the countdown only shimmers, even turned all the way up") {
+  RumbleCarSnapshot idling = Revving(1000.0f);
+  idling.speed             = 0.0f;
+  RumbleCarSnapshot car    = Revving(7900.0f);
+  car.speed                = 0.0f;
+  RumbleEffects calm, fx;
+  RumbleLevels  shimmer = calm.Update(idling, RumbleEvents(), 0.0, Loud());
+  RumbleLevels  out     = fx.Update(car, RumbleEvents(), 0.0, Loud());
+  REQUIRE(shimmer.right > 0);
   CHECK(out.left == 0);
-  CHECK(out.right == 0);
+  CHECK(out.right == shimmer.right);
   out = Hold(fx, car, TICK, 1.0, Loud());
   CHECK(out.left == 0);
-  CHECK(out.right == 0);
+  CHECK(out.right == shimmer.right);
 }
 
-TEST_CASE("no redline hint in a drag race, even turned all the way up") {
-  RumbleCarSnapshot car = Revving(7900.0f);
-  car.dragRace          = true;
-  RumbleEffects fx;
-  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, Loud());
+TEST_CASE("no redline hint in a drag race, only the shimmer, even turned all the way up") {
+  RumbleCarSnapshot idling = Revving(1000.0f);
+  idling.dragRace          = true;
+  RumbleCarSnapshot car    = Revving(7900.0f);
+  car.dragRace             = true;
+  RumbleEffects calm, fx;
+  RumbleLevels  shimmer = calm.Update(idling, RumbleEvents(), 0.0, Loud());
+  RumbleLevels  out     = fx.Update(car, RumbleEvents(), 0.0, Loud());
+  REQUIRE(shimmer.right > 0);
   CHECK(out.left == 0);
-  CHECK(out.right == 0);
+  CHECK(out.right == shimmer.right);
+}
+
+TEST_CASE("after a long cruise the redline hint is as strong as on a fresh start") {
+  RumbleSettings s;
+  RumbleEffects  fresh, cruised;
+  RumbleLevels   hint = fresh.Update(Revving(7400.0f), RumbleEvents(), 0.0, s);
+  Hold(cruised, Revving(3000.0f), 0.0, 12.0, s);
+  RumbleLevels out = cruised.Update(Revving(7400.0f), RumbleEvents(), 12.0 + TICK, s);
+  CHECK(out.right == hint.right);
+  CHECK(out.left == 0);
 }
 
 TEST_CASE("the redline hint is scaled by the Car setting") {

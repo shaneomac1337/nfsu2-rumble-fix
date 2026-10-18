@@ -10,12 +10,12 @@ The rumble works and the events are well chosen, but the pad feels mushy and bus
 
 ## Solution
 
-The heavy motor plays only short pulses (impacts, landings, hard bumps, the NOS kick, the strong and max gear knocks) and a steady roll on off-road and water. Everything continuous moves to the light motor and the triggers. Each motor has a **motor floor**: anything weaker than it plays as nothing, so a motor is either off or clearly felt. Impacts become a short heavy punch with a light-motor rattle as the tail. Bumps live on the light motor, with the heavy motor joining only for hard ones. The engine is silent while driving except for a **redline hint** near the top of the revs (not in drag races), and its idle hum plays only in the countdown. A standalone calibration tool lets the player find where their pad's motors actually start, so the floor is set from a measurement and not a guess. The ini keys don't change.
+The heavy motor plays only short pulses (impacts, landings, hard bumps, the NOS kick, the strong and max gear knocks) and a steady roll on off-road and water. Everything continuous moves to the light motor and the triggers. Each motor has a **motor floor**: anything weaker than it plays as nothing, so a motor is either off or clearly felt. Impacts become a short heavy punch with a light-motor rattle as the tail. Bumps live on the light motor, with the heavy motor joining only for hard ones. While driving, the running engine plays only a faint **engine shimmer** on the light motor, with a **redline hint** on top near the top of the revs (not in drag races); the stronger idle hum plays only in the countdown. A standalone calibration tool lets the player find where their pad's motors actually start, so the floor is set from a measurement and not a guess. The ini keys don't change.
 
 ## User Stories
 
 1. As a pad player, I want the heavy motor to be still while I cruise on smooth tarmac, so that my hands don't go numb and hits stand out.
-2. As a pad player, I want the pad to be completely silent when my car is stopped outside the countdown, so that a standstill feels like a standstill.
+2. As a pad player, I want only the faint engine shimmer on the light motor when my car is stopped outside the countdown, so that a standstill feels like a standstill with the engine running. (Changed 2026-10-18 at the user's request after the first retune: the original complaint was the heavy motor rumbling all the time, not a pad that was never silent.)
 3. As a pad player, I want a faint light-motor hiss on smooth road while I move, so that speed still has some feel.
 4. As a pad player, I want the baseline to fade to nothing as I slow to a stop, so that it never buzzes at the lights.
 5. As a pad player, I want a wall hit to start with a full heavy-motor punch, so that the hit lands instantly and the motor reaches speed.
@@ -30,7 +30,7 @@ The heavy motor plays only short pulses (impacts, landings, hard bumps, the NOS 
 14. As a pad player who likes a heavy shift, I want the strong and max gear presets to keep the heavy motor, so that I can still choose a big knock.
 15. As a pad player, I want the low gear preset to tick only the trigger, so that shifts are barely there when I pick low.
 16. As a pad player on an older pad without trigger motors, I want the medium shift still felt on the light motor, so that I don't lose shift feel.
-17. As a pad player, I want the engine silent while I cruise, so that it doesn't add a constant bed under everything.
+17. As a pad player, I want the engine to be only a faint light-motor shimmer while I cruise, never on the heavy motor, so that it says the engine is on without adding a heavy bed under everything. (Changed 2026-10-18 at the user's request; it was "silent".)
 18. As a pad player, I want a light buzz near the top of the rev range, so that I know when to shift.
 19. As a drag racer, I want no redline hint in drag races, so that the Perfect and Missed shift-timing cues are the only shift signal there.
 20. As a pad player on the grid, I want the engine idle hum during the countdown, so that the start still feels alive.
@@ -64,7 +64,7 @@ The heavy motor plays only short pulses (impacts, landings, hard bumps, the NOS 
 - **Impact and landing pulse.** A new heavy-motor envelope replaces the GameCube Big envelope for impacts and landings: full strength for about 120 ms, ending by about 0.3 s. The light motor plays a short rattle tail after it (tunable, well under the old 1.2 s). The heavy motor still joins only above the existing 0.4 strength gate. The divergence from the GameCube shape gets recorded in `docs/research/gc-rumble.md`, as ADR 0002 requires.
 - **Bumps and kerbs.** The light motor plays every bump with the current knock shape. The heavy motor joins only for bumps above about 0.3 strength. Kerb runs aren't blended into a single texture.
 - **Gear-shift presets.** Low: trigger only. Medium (default): light motor plus right trigger, no heavy. Strong and Max: unchanged, keeping the heavy motor. The ini key and its 0-4 range are unchanged.
-- **Engine texture.** While driving, it plays only as the redline hint: light motor only, from about 85 % of the rev range, growing towards the top, and silent in drag races. In the countdown, it plays the idle hum. The hum's heavy-motor share then falls under the floor, so it should be retuned to land on the light motor or above the heavy floor; the retune is the implementer's choice, and the countdown should still feel alive. The car snapshot gains a drag-race flag, carried from the game layer's existing drag detection.
+- **Engine texture.** While driving, it plays as the engine shimmer: light motor only, about 9 % (just over the light floor) whenever the engine turns, at any revs and speed, a stopped car and drag races included. The redline hint plays on top, the stronger of the two winning: light motor only, from about 85 % of the rev range, growing towards the top, and silent in drag races and in a stopped car. The shimmer was the user's request on 2026-10-18 after the first retune (it had been silent while driving apart from the hint); it has its own fatigue, so a long cruise doesn't wear down the hint. In the countdown, it plays the idle hum. The hum's heavy-motor share then falls under the floor, so it should be retuned to land on the light motor or above the heavy floor; the retune is the implementer's choice, and the countdown should still feel alive. The car snapshot gains a drag-race flag, carried from the game layer's existing drag detection.
 - **Rough ground.** Off-road and water: the heavy channel becomes a steady speed-scaled level (no wave), and the wave and grain move to the light channels. Rough: no heavy channel, light-motor rattle only. Tarmac and kerb roll: the light-motor Baseline only.
 - **Unchanged.** Ini keys and defaults, ADR 0001's single switch, ducking, fatigue fade, strongest-not-sum mixing, the trigger layout and pedal coupling, the NOS kick, and the shift-timing cue.
 - **Calibration tool.** A standalone console program built alongside the tests. It drives one XInput pad directly, with no game and no Windows.Gaming.Input. It steps one motor at a time through low levels (for example 0-40 % in small steps, each held long enough to feel, with silence between steps) and prints the level as it plays. It ships nothing and needs no ini.
@@ -75,12 +75,12 @@ The heavy motor plays only short pulses (impacts, landings, hard bumps, the NOS 
 - A good test drives the public seam with a car snapshot, the detected events and settings, then asserts the motor and trigger levels. It never inspects envelopes, state structs or constants directly.
 - **Main seam: `RumbleEffects::Update`.** Every feel change is tested here, for example:
   - Cruising on tarmac gives heavy = 0 and a small non-zero light level.
-  - A standstill outside the countdown gives 0 on both motors.
+  - A standstill outside the countdown gives heavy = 0, and light = 0 with the engine off or only the faint engine shimmer with it running.
   - A strong impact gives heavy at full on the first tick and heavy = 0 by about 0.3 s, with light still non-zero just after.
   - A weak impact gives heavy = 0.
   - A soft bump gives heavy = 0 and light > 0; a hard bump gives heavy > 0.
   - The medium shift gives heavy = 0, with light > 0 and the right trigger > 0; the strong shift gives heavy > 0.
-  - Engine at mid revs while driving: both motors 0. Near the top of the revs: light > 0 and heavy = 0. Near the top in a drag race: light = 0. In the countdown: the idle hum is present.
+  - Engine at mid revs while driving: heavy = 0, light faint and non-zero (under the redline hint and the medium gear knock). Near the top of the revs: light above the shimmer and heavy = 0. Near the top in a drag race: only the shimmer. In the countdown: the idle hum is present.
   - Wheelspin, lockup, slides, scrape and NOS sustain each give heavy = 0.
   - Off-road at speed gives a steady heavy level (no wave). Rough gives heavy = 0.
   - Floor: any non-zero output is at or above the floor, and lowering Intensity makes a weak effect drop to 0 instead of falling under the floor.

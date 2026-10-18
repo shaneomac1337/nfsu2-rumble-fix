@@ -277,9 +277,13 @@ const float RUMBLE_ENGINE_LOW_REVS  = 0.3f;   // share of the rev range where it
 const float RUMBLE_ENGINE_HIGH_REVS = 0.9f;   // and where it is at its strongest
 const float RUMBLE_ENGINE_IDLE      = 0.14f;  // light motor at idle
 const float RUMBLE_ENGINE_TOP       = 0.22f;  // light motor at RUMBLE_ENGINE_HIGH_REVS and above
-// redline hint (ADR 0003): while driving the engine plays only near the top of the revs, light motor only, growing
-// towards the top so it says "shift now"; silent in drag races, where the shift-timing cue is the signal, and in a
-// stopped car (revving at the lights, a burnout), where there is nothing to shift for
+// engine shimmer: while driving, the engine running plays a faint light-motor texture at any revs and any speed, a
+// stopped car included, just over the light floor so it says "the engine is on" and never more; the heavy motor sits
+// it out (ADR 0003). The user asked for it after the first retune (2026-10-18).
+const float RUMBLE_ENGINE_SHIMMER = 0.09f;  // light motor
+// redline hint (ADR 0003): near the top of the revs the engine grows above the shimmer, light motor only, towards the
+// top so it says "shift now"; silent in drag races, where the shift-timing cue is the signal, and in a stopped car
+// (revving at the lights, a burnout), where there is nothing to shift for
 const float RUMBLE_REDLINE_REVS      = 0.85f;  // share of the rev range where the hint starts
 const float RUMBLE_REDLINE_LOW       = 0.12f;  // light motor at RUMBLE_REDLINE_REVS, clear of its floor
 const float RUMBLE_REDLINE_TOP       = 0.25f;  // light motor at the top of the range
@@ -575,19 +579,24 @@ class RumbleEffects {
     m.Mixer.AddTexture(kRumbleSurface, m.RoadTexture, roadLeft * scale, roadRight * scale);
   }
 
-  // engine: a Car texture on the light motor only. Driving, it is only the redline hint, from RUMBLE_REDLINE_REVS up
-  // in a moving car; in the countdown it is the engine running on the grid. Off when the engine isn't turning or the
-  // range is unknown.
+  // engine: Car textures on the light motor only. Driving, the shimmer plays while the engine turns and the redline
+  // hint near the top of the revs in a moving car, whichever is stronger; each has its own fatigue, so a long cruise
+  // doesn't wear down the hint. In the countdown it is the engine running on the grid. Off when the engine isn't
+  // turning or the range is unknown.
   void MixEngine(const RumbleCarSnapshot& car) {
-    float light = 0.0f;
+    float light = 0.0f, shimmer = 0.0f;
     if (car.rpm > 0.0f && car.maxRpm > 0.0f) {
       float share = car.rpm / car.maxRpm;
-      if (car.state == kRumbleCountdown)
+      if (car.state == kRumbleCountdown) {
         light = RumbleLerpRange(share, RUMBLE_ENGINE_LOW_REVS, RUMBLE_ENGINE_HIGH_REVS, RUMBLE_ENGINE_IDLE, RUMBLE_ENGINE_TOP);
-      else if (!car.dragRace && car.speed >= RUMBLE_REDLINE_MIN_SPEED && share >= RUMBLE_REDLINE_REVS)
-        light = RumbleLerpRange(share, RUMBLE_REDLINE_REVS, 1.0f, RUMBLE_REDLINE_LOW, RUMBLE_REDLINE_TOP);
+      } else {
+        shimmer = RUMBLE_ENGINE_SHIMMER;
+        if (!car.dragRace && car.speed >= RUMBLE_REDLINE_MIN_SPEED && share >= RUMBLE_REDLINE_REVS)
+          light = RumbleLerpRange(share, RUMBLE_REDLINE_REVS, 1.0f, RUMBLE_REDLINE_LOW, RUMBLE_REDLINE_TOP);
+      }
     }
     m.Mixer.AddTexture(kRumbleCar, m.EngineTexture, 0.0f, light);
+    m.Mixer.AddTexture(kRumbleCar, m.ShimmerTexture, 0.0f, shimmer);
   }
 
   // lockup, wheelspin and slides; adds their textures to the mixer
@@ -731,6 +740,7 @@ class RumbleEffects {
     RumbleTextureState SpinTexture;
     RumbleTextureState NOSTexture;
     RumbleTextureState EngineTexture;
+    RumbleTextureState ShimmerTexture;
     float              fLockupLevel;  // 0-1, this tick
     float              fSpinLevel;
     float              fSlideLevel;

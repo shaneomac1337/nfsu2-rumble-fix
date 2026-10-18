@@ -47,8 +47,12 @@ A short pulse on a Perfect or Missed shift in drag races, and on nothing else.
 _Avoid_: shift rumble, perfect-shift effect
 
 **Redline hint**:
-A light buzz near the top of the rev range that says "shift now", outside drag races; the engine is otherwise silent while driving.
+A light buzz near the top of the rev range that says "shift now", outside drag races and in a moving car; it plays over the engine shimmer, the stronger of the two winning.
 _Avoid_: engine rumble, rev limiter buzz
+
+**Engine shimmer**:
+The faint light-motor texture that plays whenever the engine runs while driving, at any revs and speed, a stopped car included; just over the motor floor, never on the heavy motor.
+_Avoid_: idle rumble
 
 **Ducking**:
 Temporarily lowering textures while an impact pulse plays so the impact reads clearly.
