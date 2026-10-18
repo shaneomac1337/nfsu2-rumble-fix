@@ -168,7 +168,7 @@ TEST_CASE("the countdown plays no gear knock, NOS or shift-timing cue, on the mo
   CHECK(out.rightTrigger == 0);
 }
 
-// --- engine: the shimmer and the redline hint while driving, the engine running on the grid in the countdown ---
+// --- engine: the redline hint while driving, the engine running on the grid in the countdown ---
 
 namespace {
 
@@ -190,20 +190,18 @@ RumbleSettings Loud() {
 
 }  // namespace
 
-TEST_CASE("driving, the running engine shimmers faintly on the light motor at idle and mid revs, under the redline hint and the gear knock") {
-  RumbleSettings    s;
-  RumbleEffects     idle, mid, hint, knock;
-  RumbleLevels      atIdle  = idle.Update(Revving(1000.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels      atMid   = mid.Update(Revving(5200.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels      atHint  = hint.Update(Revving(7400.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels      atKnock = knock.Update(Car(), Shift(), 0.0, s);  // medium: a light-motor tick
+TEST_CASE("driving, the running engine plays nothing below the redline hint, even turned all the way up") {
+  RumbleEffects idle, mid, slow;
+  RumbleLevels  atIdle = Hold(idle, Revving(1000.0f), 0.0, 1.0, Loud());
+  RumbleLevels  atMid  = Hold(mid, Revving(5200.0f), 0.0, 12.0, Loud());
+  RumbleCarSnapshot rolling = Revving(1000.0f);
+  rolling.speed             = 2.0f;
+  RumbleLevels atCrawl      = Hold(slow, rolling, 0.0, 1.0, Loud());
   CHECK(atIdle.left == 0);
+  CHECK(atIdle.right == 0);
   CHECK(atMid.left == 0);
-  CHECK(atIdle.right > 0);
-  CHECK(atMid.right > 0);
-  CHECK(atIdle.right < atHint.right);
-  CHECK(atMid.right < atHint.right);
-  CHECK(atIdle.right < atKnock.right);
+  CHECK(atMid.right == 0);
+  CHECK(atCrawl.right == 0);
 }
 
 TEST_CASE("a stopped car with the engine running is silent outside the countdown, even turned all the way up") {
@@ -216,26 +214,6 @@ TEST_CASE("a stopped car with the engine running is silent outside the countdown
   out = Hold(fx, car, TICK, 1.0, Loud());
   CHECK(out.left == 0);
   CHECK(out.right == 0);
-}
-
-TEST_CASE("driving off from a stop brings the shimmer in, and stopping again silences it") {
-  RumbleSettings    s;
-  RumbleCarSnapshot stopped = Revving(1000.0f);
-  stopped.speed             = 0.0f;
-  RumbleCarSnapshot rolling = Revving(1000.0f);
-  rolling.speed             = 2.0f;
-  RumbleEffects fx;
-  CHECK(fx.Update(stopped, RumbleEvents(), 0.0, s).right == 0);
-  CHECK(fx.Update(rolling, RumbleEvents(), TICK, s).right > 0);
-  CHECK(fx.Update(stopped, RumbleEvents(), 2 * TICK, s).right == 0);
-}
-
-TEST_CASE("the engine shimmer lasts a long drive, through the fatigue fade, and the heavy motor stays still") {
-  RumbleSettings s;
-  RumbleEffects  fx;
-  RumbleLevels   end = Hold(fx, Revving(1000.0f), 0.0, 12.0, s);
-  CHECK(end.left == 0);
-  CHECK(end.right > 0);
 }
 
 TEST_CASE("near the top of the revs the redline hint buzzes the light motor only, at the default settings") {
@@ -255,8 +233,7 @@ TEST_CASE("the redline hint grows towards the top of the revs and follows them f
   REQUIRE(low.right > 0);
   CHECK(high.right > low.right);
   CHECK(high.left == 0);
-  CHECK(mid.right > 0);  // back to the shimmer
-  CHECK(mid.right < low.right);
+  CHECK(mid.right == 0);  // back to nothing
 }
 
 TEST_CASE("the redline hint lasts while the revs stay up, through the fatigue fade") {
@@ -281,17 +258,13 @@ TEST_CASE("a stopped car revving to the redline outside the countdown is silent,
   CHECK(out.right == 0);
 }
 
-TEST_CASE("no redline hint in a drag race, only the shimmer, even turned all the way up") {
-  RumbleCarSnapshot idling = Revving(1000.0f);
-  idling.dragRace          = true;
-  RumbleCarSnapshot car    = Revving(7900.0f);
-  car.dragRace             = true;
-  RumbleEffects calm, fx;
-  RumbleLevels  shimmer = calm.Update(idling, RumbleEvents(), 0.0, Loud());
-  RumbleLevels  out     = fx.Update(car, RumbleEvents(), 0.0, Loud());
-  REQUIRE(shimmer.right > 0);
+TEST_CASE("no redline hint in a drag race, even turned all the way up") {
+  RumbleCarSnapshot car = Revving(7900.0f);
+  car.dragRace          = true;
+  RumbleEffects fx;
+  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, Loud());
   CHECK(out.left == 0);
-  CHECK(out.right == shimmer.right);
+  CHECK(out.right == 0);
 }
 
 TEST_CASE("after a long cruise the redline hint is as strong as on a fresh start") {
@@ -357,7 +330,7 @@ TEST_CASE("the engine on the grid grows when revving, but nothing else of the ca
   CHECK(rev.rightTrigger == 0);
 }
 
-// --- throttle feel: the engine grows on the light motor and buzzes the right trigger with the gas, relief on lifting ---
+// --- the gas: nothing of its own; a full-throttle straight is calm ---
 
 namespace {
 
@@ -369,51 +342,18 @@ RumbleCarSnapshot OnGas(float gas, float rpm = 4000.0f) {
 
 }  // namespace
 
-TEST_CASE("on the gas the light motor plays more than the shimmer off the gas, and the heavy motor stays still") {
-  RumbleSettings s;
-  RumbleEffects  off, on;
-  RumbleLevels   lifted  = Hold(off, OnGas(0.0f), 0.0, 0.5, s);
-  RumbleLevels   pressed = Hold(on, OnGas(1.0f), 0.0, 0.5, s);
-  CHECK(lifted.right > 0);
-  CHECK(pressed.right > lifted.right);
-  CHECK(lifted.left == 0);
+TEST_CASE("pressing, holding and lifting the gas on a straight plays nothing, on the motors or the triggers, even turned all the way up") {
+  RumbleEffects fx;
+  RumbleLevels  pressed = Hold(fx, OnGas(1.0f), 0.0, 0.3, Loud());
   CHECK(pressed.left == 0);
-}
-
-TEST_CASE("full gas plays the light motor more than half gas") {
-  RumbleSettings s;
-  RumbleEffects  half, full;
-  RumbleLevels   atHalf = Hold(half, OnGas(0.5f), 0.0, 0.5, s);
-  RumbleLevels   atFull = Hold(full, OnGas(1.0f), 0.0, 0.5, s);
-  CHECK(atFull.right > atHalf.right);
-}
-
-TEST_CASE("full gas stays under the medium gear knock") {
-  RumbleSettings s;
-  RumbleEffects  gas, knock;
-  RumbleLevels   pressed = Hold(gas, OnGas(1.0f), 0.0, 0.5, s);
-  RumbleLevels   atKnock = knock.Update(Car(), Shift(), 0.0, s);
-  CHECK(pressed.right < atKnock.right);
-}
-
-TEST_CASE("lifting off the gas drops back to the shimmer within 0.2 s") {
-  RumbleSettings s;
-  RumbleEffects  ref, fx;
-  RumbleLevels   shimmer = Hold(ref, OnGas(0.0f), 0.0, 1.0, s);
-  RumbleLevels   pressed = Hold(fx, OnGas(1.0f), 0.0, 0.5, s);
-  REQUIRE(pressed.right > shimmer.right);
-  RumbleLevels lifted = Hold(fx, OnGas(0.0f), 0.5 + TICK, 0.7, s);
-  CHECK(lifted.right == shimmer.right);
-  CHECK(lifted.left == 0);
-}
-
-TEST_CASE("pressing the gas swells in rather than clicking on") {
-  RumbleSettings s;
-  RumbleEffects  fx, settled;
-  Hold(fx, OnGas(0.0f), 0.0, 0.5, s);
-  RumbleLevels first = fx.Update(OnGas(1.0f), RumbleEvents(), 0.5 + TICK, s);
-  RumbleLevels full  = Hold(settled, OnGas(1.0f), 0.0, 0.5, s);
-  CHECK(first.right < full.right);
+  CHECK(pressed.right == 0);
+  CHECK(pressed.leftTrigger == 0);
+  CHECK(pressed.rightTrigger == 0);
+  RumbleLevels held = Hold(fx, OnGas(1.0f), 0.3 + TICK, 12.0, Loud());
+  CHECK(held.right == 0);
+  CHECK(held.rightTrigger == 0);
+  RumbleLevels lifted = Hold(fx, OnGas(0.0f), 12.0 + TICK, 12.5, Loud());
+  CHECK(lifted.right == 0);
 }
 
 TEST_CASE("a stopped car on the gas is silent on the motors, even turned all the way up") {
@@ -423,46 +363,6 @@ TEST_CASE("a stopped car on the gas is silent on the motors, even turned all the
   RumbleLevels  out = Hold(fx, car, 0.0, 1.0, Loud());
   CHECK(out.left == 0);
   CHECK(out.right == 0);
-}
-
-TEST_CASE("the gas alone plays nothing on the triggers: a full-throttle straight keeps the fingers calm") {
-  RumbleSettings s;
-  RumbleEffects  fx;
-  RumbleLevels   pressed = fx.Update(OnGas(1.0f), RumbleEvents(), 0.0, s);
-  CHECK(pressed.rightTrigger == 0);
-  CHECK(pressed.leftTrigger == 0);
-  RumbleLevels held = Hold(fx, OnGas(1.0f), TICK, 3.0, s);
-  CHECK(held.rightTrigger == 0);
-}
-
-TEST_CASE("holding the gas down settles the swell back to the shimmer, so a long straight is calm") {
-  RumbleSettings s;
-  RumbleEffects  lifted, fx;
-  RumbleLevels   shimmer = lifted.Update(OnGas(0.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels   swell   = Hold(fx, OnGas(1.0f), 0.0, 0.25, s);
-  REQUIRE(shimmer.right > 0);
-  CHECK(swell.right > shimmer.right);
-  RumbleLevels settled = Hold(fx, OnGas(1.0f), 0.25 + TICK, 1.5, s);
-  CHECK(settled.right == shimmer.right);
-  CHECK(settled.left == 0);
-}
-
-TEST_CASE("lifting and pressing the gas again swells again") {
-  RumbleSettings s;
-  RumbleEffects  lifted, fx;
-  RumbleLevels   shimmer = lifted.Update(OnGas(0.0f), RumbleEvents(), 0.0, s);
-  Hold(fx, OnGas(1.0f), 0.0, 2.0, s);
-  Hold(fx, OnGas(0.0f), 2.0 + TICK, 2.5, s);
-  RumbleLevels again = Hold(fx, OnGas(1.0f), 2.5 + TICK, 2.75, s);
-  CHECK(again.right > shimmer.right);
-}
-
-TEST_CASE("a long full-throttle run keeps the light motor felt, the heavy motor still") {
-  RumbleSettings s;
-  RumbleEffects  fx;
-  RumbleLevels   end = Hold(fx, OnGas(1.0f), 0.0, 12.0, s);
-  CHECK(end.left == 0);
-  CHECK(end.right >= RumbleTestMotorFloor(1));
 }
 
 TEST_CASE("the snapshot carries the gauge's full-scale RPM") {

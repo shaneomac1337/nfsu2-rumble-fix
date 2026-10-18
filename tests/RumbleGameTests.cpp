@@ -217,6 +217,26 @@ TEST_CASE("no start tick, or the unset tick 0x7fffffff, is NOS off") {
   CHECK_FALSE(RumbleMakeCarSnapshot(kRumbleDriving, c).nosEngaged);
 }
 
+TEST_CASE("the cornering share is how much of the car's weight moved across, 0+3 against 1+2, whichever way") {
+  RumbleUG2Car c = SecondGear();
+  c.mass         = 1400.0f;
+  float w        = c.mass * 9.8f;
+  for (int i = 0; i < 4; i++) c.load[i] = 0.25f * w;
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, c).cornering == doctest::Approx(0.0f));
+  c.load[0] = c.load[3] = 0.375f * w;  // three quarters of the weight on one side
+  c.load[1] = c.load[2] = 0.125f * w;
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, c).cornering == doctest::Approx(0.5f));
+  c.load[1] = c.load[2] = 0.375f * w;  // the other way
+  c.load[0] = c.load[3] = 0.125f * w;
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, c).cornering == doctest::Approx(0.5f));
+  c.load[0] = c.load[1] = 0.375f * w;  // front-heavy (0+1 against 2+3) is braking, not cornering
+  c.load[2] = c.load[3] = 0.125f * w;
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, c).cornering == doctest::Approx(0.0f));
+  for (int i = 0; i < 4; i++) c.load[i] = 0.0f;  // in the air
+  c.load[0] = 0.01f * w;
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, c).cornering == 0.0f);
+}
+
 TEST_CASE("a surface id of 0 is no surface and an unknown id is tarmac; contact comes from the ground bytes") {
   RumbleUG2Car c = SecondGear();
   c.surface[0]   = 0;
@@ -228,6 +248,14 @@ TEST_CASE("a surface id of 0 is no surface and an unknown id is tarmac; contact 
   CHECK(s.onGround[0]);
   CHECK(s.surface[2] == kSurfaceTarmac);
   CHECK_FALSE(s.onGround[2]);
+}
+
+TEST_CASE("the tarmac variants each have their own class: wet road, concrete (sidewalk, bridge) and metal") {
+  CHECK(RumbleUG2SurfaceClassOf(1) == kSurfaceTarmac);
+  CHECK(RumbleUG2SurfaceClassOf(2) == kSurfaceWetRoad);
+  CHECK(RumbleUG2SurfaceClassOf(7) == kSurfaceConcrete);
+  CHECK(RumbleUG2SurfaceClassOf(16) == kSurfaceConcrete);
+  CHECK(RumbleUG2SurfaceClassOf(26) == kSurfaceMetal);
 }
 
 namespace {

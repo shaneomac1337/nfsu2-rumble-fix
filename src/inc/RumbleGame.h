@@ -136,9 +136,17 @@ inline void RumbleMapTyres(const RumbleUG2Car& car, RumbleCarSnapshot& s) {
 // landing with twice the car's weight on it. The share does not depend on the mass unit (kg or tonnes).
 const float RUMBLE_UG2_GRAVITY = 9.8f;
 
+//
+// Cornering: wheels 0 and 3 are one side of the car, 1 and 2 the other. On the first three drives with loads
+// (2026-10-18) the 0+3 against 1+2 split tracked the front tyres' sideways speed (correlation 0.73-0.76), the 0+2
+// against 1+3 split did not (0.10-0.22). Which side is which doesn't matter: the share is unsigned.
+const float RUMBLE_UG2_MIN_LOAD = 0.2f;  // car weights; a lighter total (in the air, mostly) has no cornering
+
 inline void RumbleMapLoads(const RumbleUG2Car& car, RumbleCarSnapshot& s) {
   float weight = car.mass * RUMBLE_UG2_GRAVITY;
   for (int i = 0; i < 4; i++) s.load[i] = weight > 0.0f ? car.load[i] / weight : 0.0f;
+  float total = s.load[0] + s.load[1] + s.load[2] + s.load[3];
+  s.cornering = total > RUMBLE_UG2_MIN_LOAD ? RumbleClamp01(fabsf((s.load[0] + s.load[3]) - (s.load[1] + s.load[2])) / total) : 0.0f;
 }
 
 // The core's car snapshot from the raw car: the tyres (and onGround) come from RumbleMapTyres, the surface classes

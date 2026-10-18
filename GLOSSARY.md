@@ -31,7 +31,7 @@ A continuous rumble effect whose strength follows a live value (speed, slip, RPM
 _Avoid_: loop, constant effect
 
 **Baseline** (retired 2026-10-18):
-The faint light-motor road texture on smooth road that the user found too strong and asked to remove; smooth road and kerbs now play no road texture, and the off-gas **Engine shimmer** is the only steady feel there. Use "engine shimmer" instead.
+The faint light-motor road texture on smooth road that the user found too strong and asked to remove; smooth road and kerbs now play no road texture, and the **Tyre feel** in a corner is the only steady feel there.
 _Avoid_: using it for anything current
 
 **Motor floor**:
@@ -47,12 +47,16 @@ A short pulse on a Perfect or Missed shift in drag races, and on nothing else.
 _Avoid_: shift rumble, perfect-shift effect
 
 **Redline hint**:
-A light buzz near the top of the rev range that says "shift now", outside drag races and in a moving car; it plays over the engine shimmer, the stronger of the two winning.
+A light buzz near the top of the rev range that says "shift now", outside drag races and in a moving car; below it the engine plays nothing while driving.
 _Avoid_: engine rumble, rev limiter buzz
 
-**Engine shimmer**:
-The faint light-motor texture that plays whenever the engine runs in a moving car, at any revs; a stopped car is silent; never on the heavy motor. It is throttle-coupled: off the gas it sits just over the motor floor, pressing the gas swells it with the pedal (and a little with the revs) for about a second before it settles back while the pedal stays down, and lifting during the swell drops it straight back, so releasing the gas feels like relief.
-_Avoid_: idle rumble
+**Tyre feel**:
+The light-motor texture of the tyres working in a corner: it follows how much of the car's weight has moved across to one side, so a straight plays nothing, a gentle bend a faint shimmer and a hard corner more, never on the heavy motor. Each surface has its own grain (plain road, wet road, concrete, metal, kerbs, off-road, cobbles, water), so a change of tarmac is felt in the next corner.
+_Avoid_: grip rumble, cornering force
+
+**Engine shimmer** (retired 2026-10-18):
+The faint light-motor texture that played whenever the engine ran in a moving car, swelling when the gas was pressed. The user found any steady feel on a straight too strong and asked for feedback from the tyres instead; use **Tyre feel**.
+_Avoid_: using it for anything current
 
 **Ducking**:
 Temporarily lowering textures while an impact pulse plays so the impact reads clearly.

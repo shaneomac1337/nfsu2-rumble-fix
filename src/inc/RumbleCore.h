@@ -106,6 +106,7 @@ struct RumbleCarSnapshot {
   float           load[RUMBLE_MAX_WHEELS];
   float           slip[RUMBLE_MAX_WHEELS];     // m/s, signed: + wheelspin, - braking
   float           skid[RUMBLE_MAX_WHEELS];     // m/s, lateral
+  float           cornering;  // 0-1: share of the car's weight shifted across to one side; 0 driving straight
   int             surface[RUMBLE_MAX_WHEELS];  // index into the surface table (RumbleEffects::SetSurfaceTable), -1 none
   float           maxRpm;  // full scale of the rev range (the rev gauge's top); 0 = unknown, no engine texture
   bool            dragRace;  // a drag race: no redline hint, the shift-timing cue is the shift signal there
@@ -216,6 +217,8 @@ struct RumbleSurfaceWaves {
   int              rollChannels;  // 0 = no roll wave, 1 = channel 0 only, 4 = all
   RumbleWaveRecord skid[4];       // tyre skid, x = lateral speed (m/s)
   int              skidChannels;
+  RumbleWaveRecord grip[4];       // tyres working in a corner, x = tyre feel 0-1 (RumbleEffects::MixTyres)
+  int              gripChannels;
 };
 
 // one surface wave effect (road roll or skid): each channel keeps the strongest wheel's parameters for the tick
@@ -277,24 +280,19 @@ const float RUMBLE_ENGINE_LOW_REVS  = 0.3f;   // share of the rev range where it
 const float RUMBLE_ENGINE_HIGH_REVS = 0.9f;   // and where it is at its strongest
 const float RUMBLE_ENGINE_IDLE      = 0.14f;  // light motor at idle
 const float RUMBLE_ENGINE_TOP       = 0.22f;  // light motor at RUMBLE_ENGINE_HIGH_REVS and above
-// engine shimmer: while driving, the engine running plays a faint light-motor texture at any revs in a moving car,
-// just over the light floor so it says "the engine is on" and never more; the heavy motor sits it out (ADR 0003). A
-// stopped car is silent. The user asked for it after the first retune (2026-10-18), and for silence when still.
-const float RUMBLE_ENGINE_SHIMMER = 0.09f;  // light motor
-const float RUMBLE_STOPPED_SPEED  = 1.0f;   // m/s; slower than this the car is stopped: no shimmer, no redline hint
-// throttle feel: pressing the gas swells the shimmer with the pedal (and a little with the revs), light motor only,
-// well under the gear knock, then it settles back to the shimmer while the pedal stays down, so a long full-throttle
-// straight is calm; lifting during the swell drops it back quickly enough to feel like relief, smoothly enough not to
-// click. The user asked for it (2026-10-18): "when I press the gas there should be some vibration ... some relief when
-// I release the gas". A first version held the swell (and a right-trigger hum) for as long as the pedal was down,
-// which on a full-throttle straight was a constant buzz the user called far too strong; both went.
-const float RUMBLE_THROTTLE_GATE    = 0.1f;   // gas pedal below this is off the gas
-const float RUMBLE_THROTTLE_TOP     = 0.20f;  // light motor at full gas and full revs
-const float RUMBLE_THROTTLE_REVS    = 0.25f;  // share of the growth that follows the revs; the rest follows the pedal
-const float RUMBLE_THROTTLE_ATTACK  = 0.10f;  // s for the feel to swell from nothing to full gas
-const float RUMBLE_THROTTLE_RELEASE = 0.12f;  // s for it to fall from full gas back to the shimmer
-const float RUMBLE_THROTTLE_HOLD    = 0.3f;   // s the swell holds with the pedal down
-const float RUMBLE_THROTTLE_SETTLE  = 0.7f;   // s it then takes to settle back to the shimmer, pedal still down
+// a stopped car is silent: no redline hint, and the tyre feel fades out towards a standstill
+const float RUMBLE_STOPPED_SPEED = 1.0f;  // m/s
+// tyre feel: the tyres working in a corner, the only steady feel on smooth road. Driving straight plays nothing, on
+// or off the gas; the user found every steady engine and road texture there too strong (2026-10-18) and asked for
+// feedback from the tyres instead: "if tyres are little bit in the use like turning etc it would vibrate". It follows
+// how much of the car's weight has moved across to one side (RumbleCarSnapshot::cornering): on the first drives a
+// straight sat at 0-0.03, weaving and gentle bends at 0.1-0.3, proper corners at 0.5 and over. Light motor only (ADR
+// 0003), and each surface has its own grain, so a change of tarmac is felt (RumbleSurfaceWaves::grip).
+const float RUMBLE_GRIP_START      = 0.12f;  // cornering share where the tyre feel starts
+const float RUMBLE_GRIP_FULL       = 0.7f;   // and where it is at its strongest
+const float RUMBLE_GRIP_FULL_SPEED = 8.0f;   // m/s; slower than this it fades out towards RUMBLE_STOPPED_SPEED
+const float RUMBLE_GRIP_ATTACK     = 0.12f;  // s to build from nothing to full
+const float RUMBLE_GRIP_RELEASE    = 0.25f;  // s to fade from full to nothing once the car straightens
 // redline hint (ADR 0003): near the top of the revs the engine grows above the shimmer, light motor only, towards the
 // top so it says "shift now"; silent in drag races, where the shift-timing cue is the signal, and in a stopped car
 // (revving at the lights, a burnout), where there is nothing to shift for
@@ -517,7 +515,7 @@ class RumbleEffects {
     MixSurfaces(car, dt);
 
     // the countdown plays only these: the road roll above and the engine (spec, game-state rules)
-    MixEngine(car, dt);
+    MixEngine(car);
 
     m.Mixer.Resolve(out.left, out.right);
     float leftTrigger = 0.0f, rightTrigger = 0.0f;
@@ -592,42 +590,19 @@ class RumbleEffects {
     m.Mixer.AddTexture(kRumbleSurface, m.RoadTexture, roadLeft * scale, roadRight * scale);
   }
 
-  // engine: Car textures on the light motor only. Driving, in a moving car, the shimmer plays while the engine turns,
-  // growing with the gas pedal (the throttle feel), and the redline hint near the top of the revs, whichever is stronger; a stopped car is silent; each has its own fatigue, so a long cruise
-  // doesn't wear down the hint. In the countdown it is the engine running on the grid. Off when the engine isn't
-  // turning or the range is unknown.
-  void MixEngine(const RumbleCarSnapshot& car, float dt) {
-    // the pedal, smoothed: swells in over RUMBLE_THROTTLE_ATTACK, falls back over RUMBLE_THROTTLE_RELEASE
-    bool  moving = car.state == kRumbleDriving && car.speed >= RUMBLE_STOPPED_SPEED;
-    float target = moving && car.gas >= RUMBLE_THROTTLE_GATE ? RumbleClamp01(car.gas) : 0.0f;
-    m.fThrottleHeld = target > 0.0f ? m.fThrottleHeld + dt : 0.0f;
-    if (target > m.fThrottleFeel) {
-      m.fThrottleFeel += dt / RUMBLE_THROTTLE_ATTACK;
-      if (m.fThrottleFeel > target) m.fThrottleFeel = target;
-    } else {
-      m.fThrottleFeel -= dt / RUMBLE_THROTTLE_RELEASE;
-      if (m.fThrottleFeel < target) m.fThrottleFeel = target;
-    }
-
-    float light = 0.0f, shimmer = 0.0f, throttle = 0.0f;
+  // engine: a Car texture on the light motor only. Driving, the redline hint near the top of the revs in a moving car;
+  // anything lower plays nothing, so a straight is calm on or off the gas. In the countdown it is the engine running on
+  // the grid. Off when the engine isn't turning or the range is unknown.
+  void MixEngine(const RumbleCarSnapshot& car) {
+    float light = 0.0f;
     if (car.rpm > 0.0f && car.maxRpm > 0.0f) {
       float share = car.rpm / car.maxRpm;
-      if (car.state == kRumbleCountdown) {
+      if (car.state == kRumbleCountdown)
         light = RumbleLerpRange(share, RUMBLE_ENGINE_LOW_REVS, RUMBLE_ENGINE_HIGH_REVS, RUMBLE_ENGINE_IDLE, RUMBLE_ENGINE_TOP);
-      } else if (car.speed >= RUMBLE_STOPPED_SPEED) {
-        shimmer = RUMBLE_ENGINE_SHIMMER;
-        if (m.fThrottleFeel > 0.0f) {
-          float settle = 1.0f - RumbleClamp01((m.fThrottleHeld - RUMBLE_THROTTLE_HOLD) / RUMBLE_THROTTLE_SETTLE);
-          float pull   = m.fThrottleFeel * settle * (1.0f - RUMBLE_THROTTLE_REVS + RUMBLE_THROTTLE_REVS * RumbleClamp01(share));
-          throttle     = RUMBLE_ENGINE_SHIMMER + (RUMBLE_THROTTLE_TOP - RUMBLE_ENGINE_SHIMMER) * pull;
-        }
-        if (!car.dragRace && share >= RUMBLE_REDLINE_REVS)
-          light = RumbleLerpRange(share, RUMBLE_REDLINE_REVS, 1.0f, RUMBLE_REDLINE_LOW, RUMBLE_REDLINE_TOP);
-      }
+      else if (car.speed >= RUMBLE_STOPPED_SPEED && !car.dragRace && share >= RUMBLE_REDLINE_REVS)
+        light = RumbleLerpRange(share, RUMBLE_REDLINE_REVS, 1.0f, RUMBLE_REDLINE_LOW, RUMBLE_REDLINE_TOP);
     }
     m.Mixer.AddTexture(kRumbleCar, m.EngineTexture, 0.0f, light);
-    m.Mixer.AddTexture(kRumbleCar, m.ShimmerTexture, 0.0f, shimmer);
-    m.Mixer.AddTexture(kRumbleCar, m.ThrottleTexture, 0.0f, throttle);
   }
 
   // lockup, wheelspin and slides; adds their textures to the mixer
@@ -679,6 +654,32 @@ class RumbleEffects {
     float hiss  = slide > 0.0f ? 0.05f + 0.15f * slide : 0.0f;
     float wave  = (waveLeft > waveRight ? waveLeft : waveRight) * RUMBLE_SKID_WAVE_SCALE;
     m.Mixer.AddTexture(kRumbleTyres, m.SlideTexture, 0.0f, wave > hiss ? wave : hiss);
+
+    // tyre feel: the cornering load, smoothed so weaving doesn't flicker, played through each grounded wheel's grip
+    // wave; it grows from under the light floor, so it eases in and out
+    float grip = RumbleClamp01((car.cornering - RUMBLE_GRIP_START) / (RUMBLE_GRIP_FULL - RUMBLE_GRIP_START)) *
+                 RumbleClamp01((car.speed - RUMBLE_STOPPED_SPEED) / (RUMBLE_GRIP_FULL_SPEED - RUMBLE_STOPPED_SPEED));
+    if (grip > m.fGrip) {
+      m.fGrip += dt / RUMBLE_GRIP_ATTACK;
+      if (m.fGrip > grip) m.fGrip = grip;
+    } else {
+      m.fGrip -= dt / RUMBLE_GRIP_RELEASE;
+      if (m.fGrip < grip) m.fGrip = grip;
+    }
+    m.GripWave.Begin();
+    for (int i = 0; m.fGrip > 0.0f && i < wheels; i++) {
+      const RumbleSurfaceWaves* surface = SurfaceOf(car, i);
+      if (surface && car.onGround[i]) m.GripWave.Add(surface->grip, surface->gripChannels, m.fGrip);
+    }
+    float gripLeft, gripRight;
+    m.GripWave.Sample(dt, gripLeft, gripRight);
+    // the smooth level under the grain decides on or off, so the grain never chops it on and off around the floor
+    float smooth = m.GripWave.fOffset[2] + m.GripWave.fOffset[3];
+    if (smooth < RUMBLE_MOTOR_FLOOR[1])
+      gripRight = 0.0f;
+    else if (gripRight < RUMBLE_MOTOR_FLOOR[1])
+      gripRight = RUMBLE_MOTOR_FLOOR[1];
+    m.Mixer.AddTexture(kRumbleTyres, m.GripTexture, 0.0f, gripRight);
 
     m.fLockupLevel = lockup;
     m.fSpinLevel   = spin;
@@ -764,17 +765,16 @@ class RumbleEffects {
     float              fScrapeLevel;
     RumbleWave         RoadWave;
     RumbleWave         SkidWave;
+    RumbleWave         GripWave;
     RumbleTextureState ScrapeTexture;
     RumbleTextureState RoadTexture;
     RumbleTextureState SlideTexture;
+    RumbleTextureState GripTexture;
     RumbleTextureState LockupTexture;
     RumbleTextureState SpinTexture;
     RumbleTextureState NOSTexture;
     RumbleTextureState EngineTexture;
-    RumbleTextureState ShimmerTexture;
-    RumbleTextureState ThrottleTexture;
-    float              fThrottleFeel;  // 0-1, the gas pedal smoothed for the throttle feel
-    float              fThrottleHeld;  // s the gas has been down, for the swell to settle
+    float              fGrip;  // 0-1, the tyre feel smoothed
     float              fLockupLevel;  // 0-1, this tick
     float              fSpinLevel;
     float              fSlideLevel;
