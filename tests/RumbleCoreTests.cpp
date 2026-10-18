@@ -4,6 +4,7 @@
 #include "doctest.h"
 
 #include "RumbleCore.h"
+#include "RumbleTestFloor.h"
 
 // MW fork data/Config-MW/NFS_XtendedInput.ini [Rumble] (b5aa64c)
 TEST_CASE("default settings are the MW shipped defaults") {
@@ -252,9 +253,6 @@ TEST_CASE("pulses don't fade") {
 
 namespace {
 
-// 0 or at or above that motor's floor (to the pad's 1/65535 resolution)
-bool OffOrAboveFloor(int level, int motor) { return level == 0 || Share(level) >= RUMBLE_MOTOR_FLOOR[motor] - 1.0 / 65535.0; }
-
 RumbleCarSnapshot LockedUp(float brake) {
   RumbleCarSnapshot car = Driving();
   car.brake             = brake;
@@ -294,12 +292,12 @@ TEST_CASE("every non-zero motor level is at or above that motor's floor") {
       CAPTURE(s.intensity);
       RumbleEffects fx;
       RumbleLevels  out = fx.Update(sc.car, sc.first, 0.0, s);
-      CHECK(OffOrAboveFloor(out.left, 0));
-      CHECK(OffOrAboveFloor(out.right, 1));
+      CHECK(RumbleOffOrAboveFloor(out.left, 0));
+      CHECK(RumbleOffOrAboveFloor(out.right, 1));
       for (double t = TICK; t <= 1.5; t += TICK) {
         out = fx.Update(sc.car, NoEvents(), t, s);
-        CHECK(OffOrAboveFloor(out.left, 0));
-        CHECK(OffOrAboveFloor(out.right, 1));
+        CHECK(RumbleOffOrAboveFloor(out.left, 0));
+        CHECK(RumbleOffOrAboveFloor(out.right, 1));
       }
     }
   }
@@ -328,7 +326,7 @@ TEST_CASE("a fading hit cuts to nothing once it passes under the floor, and stay
   for (double t = TICK; t <= 0.5; t += TICK) {
     out = fx.Update(Driving(), NoEvents(), t, s);
     CAPTURE(t);
-    CHECK(OffOrAboveFloor(out.right, 1));
+    CHECK(RumbleOffOrAboveFloor(out.right, 1));
     if (off) CHECK(out.right == 0);
     if (out.right == 0) off = true;
   }
@@ -336,17 +334,18 @@ TEST_CASE("a fading hit cuts to nothing once it passes under the floor, and stay
 }
 
 TEST_CASE("the floor belongs to the physical motor, also with swap motors") {
-  // a light hit at 0.15: above the light motor's floor, under the heavy motor's
-  REQUIRE(0.15 >= RUMBLE_MOTOR_FLOOR[1]);
-  REQUIRE(0.15 < RUMBLE_MOTOR_FLOOR[0]);
+  // a light hit halfway between the two floors: above the light motor's, under the heavy motor's
+  int lightFloor = RumbleTestMotorFloor(1), heavyFloor = RumbleTestMotorFloor(0);
+  REQUIRE(lightFloor < heavyFloor);
+  float          strength = (float)(0.5 * Share(lightFloor + heavyFloor));
   RumbleSettings s;
   RumbleEffects  plain;
-  RumbleLevels   out = plain.Update(Driving(), Hit(0.15f), 0.0, s);
+  RumbleLevels   out = plain.Update(Driving(), Hit(strength), 0.0, s);
   CHECK(out.right > 0);
 
   s.swapMotors = true;
   RumbleEffects swapped;
-  out = swapped.Update(Driving(), Hit(0.15f), 0.0, s);
+  out = swapped.Update(Driving(), Hit(strength), 0.0, s);
   CHECK(out.left == 0);  // the light effect lands on the heavy motor, where it is under the floor
   CHECK(out.right == 0);
 }
@@ -357,7 +356,7 @@ TEST_CASE("the triggers are not floored") {
   RumbleEffects fx;
   RumbleLevels  out = fx.Update(LockedUp(1.0f), NoEvents(), 0.0, s);
   CHECK(out.leftTrigger > 0);
-  CHECK(Share(out.leftTrigger) < RUMBLE_MOTOR_FLOOR[1]);
+  CHECK(out.leftTrigger < RumbleTestMotorFloor(1));
 }
 
 // --- car effects ---
@@ -371,7 +370,7 @@ TEST_CASE("a gear shift knocks with the preset's feel and is over quickly") {
   RumbleLevels   out = fx.Update(Driving(), e, 0.0, s);
   CHECK(out.left == 0);
   CHECK(out.right > 0);
-  CHECK(Share(out.right) >= RUMBLE_MOTOR_FLOOR[1]);  // felt on pads without trigger motors
+  CHECK(RumbleOffOrAboveFloor(out.right, 1));  // felt on pads without trigger motors
   CHECK(out.rightTrigger > 0);
   out = Hold(fx, Driving(), TICK, 0.2, s);
   CHECK(out.left == 0);
@@ -564,7 +563,7 @@ TEST_CASE("wheelspin, lockup, slides, scrape and the NOS sustain play on the lig
         if (t > 0.1 && out.right < lightLowest) lightLowest = out.right;
       }
       CHECK(heavyPeak == 0);
-      CHECK(Share(lightLowest) >= RUMBLE_MOTOR_FLOOR[1]);  // felt all the way through, not flickering at the floor
+      CHECK(lightLowest > 0);  // felt all the way through, not flickering at the floor
     }
   }
 }

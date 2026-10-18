@@ -4,6 +4,7 @@
 #include "doctest.h"
 
 #include "RumblePlayer.h"
+#include "RumbleTestFloor.h"
 
 namespace {
 
@@ -188,8 +189,6 @@ struct Peak {
   bool   SteadyLeft() const { return left - lowLeft < 1e-4; }
 };
 
-bool AtOrAboveFloor(double level, int motor) { return level >= RUMBLE_MOTOR_FLOOR[motor] - 1.0 / 65535.0; }
-
 struct Drive {
   Pad            pad;
   RumblePlayer   player{pad};
@@ -255,6 +254,35 @@ TEST_CASE("water: a steady heavy drag") {
   }
 }
 
+TEST_CASE("off-road and water past the fatigue fade: the heavy roll is still there") {
+  const int heavy[] = {DIRT, GRAVEL, GRASS, PUDDLE, DEEP_WATER};
+  const float speeds[] = {8.0f, 25.0f};
+  for (int id : heavy) {
+    for (float speed : speeds) {
+      CAPTURE(id);
+      CAPTURE(speed);
+      Drive d;
+      d.For(11.0, Car(speed, 0.0f, id, id));  // well past the fatigue window
+      Peak p = d.For(1.0, Car(speed, 0.0f, id, id));
+      CHECK(p.lowLeft > 0.0);
+      CHECK(p.SteadyLeft());
+      CHECK(p.lowRight > 0.0);
+    }
+  }
+}
+
+TEST_CASE("a kerb strip at racing speed knocks the light motor only") {
+  const float speeds[] = {15.0f, 25.0f, 35.0f, 50.0f};
+  for (float speed : speeds) {
+    CAPTURE(speed);
+    Drive d;
+    d.For(0.5, Car(speed, 0.0f, ROAD, ROAD));
+    Peak strip = d.For(1.0, Car(speed, 0.0f, ROUGH_ROAD, ROUGH_ROAD));
+    CHECK(strip.left == 0.0);
+    CHECK(strip.right > 0.0);
+  }
+}
+
 TEST_CASE("rough ground rattles the light motor only") {
   const int rough[] = {COBBLESTONE, STAIRS, WOOD, METAL_GRATE};
   for (int id : rough) {
@@ -277,8 +305,32 @@ TEST_CASE("cruising on tarmac: the heavy motor is still, the light motor plays a
     d.For(0.5, Car(20.0f, 0.0f, id, id));
     Peak cruise = d.For(1.0, Car(20.0f, 0.0f, id, id));
     CHECK(cruise.left == 0.0);
-    CHECK(AtOrAboveFloor(cruise.lowRight, 1));
+    CHECK(cruise.lowRight > 0.0);  // never drops out: every tick at or above the floor
     CHECK(cruise.right < 0.15);  // faint: well under a hit
+  }
+}
+
+TEST_CASE("cruising on tarmac past the fatigue fade: the light hiss stays, and still cuts cleanly when slowing to a stop") {
+  const int roads[] = {ROAD, SIDEWALK};
+  for (int id : roads) {
+    CAPTURE(id);
+    Drive d;
+    d.For(11.0, Car(20.0f, 0.0f, id, id));  // well past the fatigue window
+    Peak cruise = d.For(1.0, Car(20.0f, 0.0f, id, id));
+    CHECK(cruise.left == 0.0);
+    CHECK(cruise.lowRight > 0.0);
+
+    bool off = false;
+    for (int step = 120; step >= 0; step--) {  // 20 m/s to a stop over 2 s, tick by tick
+      float speed = step * (20.0f / 120.0f);
+      CAPTURE(speed);
+      d.For(TICK, Car(speed, 0.0f, id, id));
+      CHECK(d.pad.left == 0);
+      CHECK(RumbleOffOrAboveFloor(d.pad.right, 1));
+      if (off) CHECK(d.pad.right == 0);
+      if (d.pad.right == 0) off = true;
+    }
+    CHECK(off);
   }
 }
 
@@ -306,7 +358,7 @@ TEST_CASE("slowing to a stop fades the baseline to nothing, and it stays off") {
     CAPTURE(speed);
     Peak p = d.For(0.05, Car(speed));
     CHECK(p.left == 0.0);
-    CHECK((p.right == 0.0 || AtOrAboveFloor(p.lowRight, 1)));
+    CHECK((p.right == 0.0 || (p.lowRight > 0.0 && RumbleOffOrAboveFloor((int)(p.lowRight * 65535.0 + 0.5), 1))));
     if (off) CHECK(p.right == 0.0);
     if (p.right == 0.0) off = true;
   }
@@ -365,8 +417,10 @@ TEST_CASE("a long stretch off-road fades the texture, which comes back after a s
   Peak  start = d.For(1.0, Car(25.0f, 0.0f, GRASS, GRASS));
   d.For(8.0, Car(25.0f, 0.0f, GRASS, GRASS));
   Peak faded = d.For(1.0, Car(25.0f, 0.0f, GRASS, GRASS));
-  CHECK(faded.Max() < 0.7 * start.Max());
-  CHECK(faded.Max() > 0.5 * start.Max());
+  CHECK(faded.right < 0.7 * start.right);
+  CHECK(faded.right > 0.5 * start.right);
+  CHECK(faded.left < start.left);  // the heavy roll fades too, but only as far as the floor: it stays felt
+  CHECK(faded.lowLeft > 0.0);
 
   d.For(3.0, Car(25.0f, 0.0f, 0, 0));  // airborne, no surface: quiet
   Peak again = d.For(1.0, Car(25.0f, 0.0f, GRASS, GRASS));

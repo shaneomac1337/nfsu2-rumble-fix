@@ -144,7 +144,8 @@ struct RumbleLevels {
 const float RUMBLE_DUCK_LEVEL     = 0.3f;
 const float RUMBLE_DUCK_THRESHOLD = 0.05f;
 // fatigue fade: a texture running longer than FATIGUE_START seconds fades to FATIGUE_FLOOR over FATIGUE_RAMP seconds,
-// and recovers once it has been quiet for FATIGUE_RESET seconds. Pulses never fade.
+// and recovers once it has been quiet for FATIGUE_RESET seconds. Pulses never fade. The fade stops at the motor floor:
+// a texture that plays above the floor unfaded is never silenced by the fade alone (RumbleMixer::Resolve).
 const float RUMBLE_FATIGUE_START = 3.0f;
 const float RUMBLE_FATIGUE_RAMP  = 5.0f;
 const float RUMBLE_FATIGUE_FLOOR = 0.6f;
@@ -193,6 +194,12 @@ const RumbleEnvelopePoint ImpactPunchPoints[]  = {{0.0f, 255.0f}, {0.12f, 255.0f
 const RumbleEnvelopePoint ImpactRattlePoints[] = {{0.0f, 255.0f}, {0.05f, 200.0f}, {0.12f, 110.0f}, {0.55f, 0.0f}};
 // kerb / bump thump (not from the console code): one sharp knock per wheel, so crossing a kerb gives the natural front-rear double knock
 const RumbleEnvelopePoint BumpPoints[] = {{0.0f, 255.0f}, {0.04f, 255.0f}, {0.12f, 0.0f}};
+// where the heavy motor joins: an impact or landing above RUMBLE_HIT_HEAVY_MIN is a proper hit and gets the heavy
+// punch. A bump needs more than RUMBLE_BUMP_HEAVY_MIN, above the strongest kerb knock (the kerb detector sends at most
+// 0.8, at racing speed), so a kerb strip ticks the light motor only and never machine-guns the heavy one; road hits
+// hard enough to matter arrive as landings (a load spike from 0.5 up) and take the hit gate.
+const float RUMBLE_HIT_HEAVY_MIN  = 0.4f;
+const float RUMBLE_BUMP_HEAVY_MIN = 0.85f;
 
 // PS2 surface wave record (FFBWaveRecord), one per channel: 0 left low, 1 left high, 2 right low, 3 right high.
 // Between x_min and x_max the wave's frequency, amplitude and offset are lerped from the _min to the _max values.
@@ -260,21 +267,28 @@ const float RUMBLE_SPIN_MIN_SLIP      = 3.0f;  // m/s of wheelspin
 const float RUMBLE_SPIN_FULL_SLIP     = 20.0f;
 const float RUMBLE_SLIDE_MIN_SKID     = 2.0f;  // m/s of lateral tyre speed
 const float RUMBLE_SLIDE_FULL_SKID    = 20.0f;
-// countdown idle hum (not in MW; the GC EngineRev takes rpm / redline over 0.3-0.9): light motor only, clear of its
-// floor at idle even once the fatigue fade has run, growing when the player revs on the grid, always well under the
-// gear knock. The heavy motor sits it out: a hum strong enough to clear the heavy floor would be a wobble, not a hum
-// (ADR 0003).
-const float RUMBLE_ENGINE_LOW_REVS  = 0.3f;  // share of the rev range where the hum starts to grow
-const float RUMBLE_ENGINE_HIGH_REVS = 0.9f;  // and where it is at its strongest
-const float RUMBLE_ENGINE_IDLE[2]   = {0.0f, 0.14f};  // heavy, light motor at idle
-const float RUMBLE_ENGINE_TOP[2]    = {0.0f, 0.22f};  // at RUMBLE_ENGINE_HIGH_REVS and above
+// engine on the grid (not in MW; the GC EngineRev takes rpm / redline over 0.3-0.9): the engine running during the
+// countdown, light motor only, clear of its floor at idle, growing when the player revs on the grid, always well under
+// the gear knock. The heavy motor sits it out: a level strong enough to clear the heavy floor would be a wobble, not a
+// hum (ADR 0003).
+const float RUMBLE_ENGINE_LOW_REVS  = 0.3f;   // share of the rev range where it starts to grow
+const float RUMBLE_ENGINE_HIGH_REVS = 0.9f;   // and where it is at its strongest
+const float RUMBLE_ENGINE_IDLE      = 0.14f;  // light motor at idle
+const float RUMBLE_ENGINE_TOP       = 0.22f;  // light motor at RUMBLE_ENGINE_HIGH_REVS and above
 // redline hint (ADR 0003): while driving the engine plays only near the top of the revs, light motor only, growing
-// towards the top so it says "shift now"; silent in drag races, where the shift-timing cue is the signal
-const float RUMBLE_REDLINE_REVS = 0.85f;  // share of the rev range where the hint starts
-const float RUMBLE_REDLINE_LOW  = 0.12f;  // light motor at RUMBLE_REDLINE_REVS, clear of its floor
-const float RUMBLE_REDLINE_TOP  = 0.25f;  // light motor at the top of the range
+// towards the top so it says "shift now"; silent in drag races, where the shift-timing cue is the signal, and in a
+// stopped car (revving at the lights, a burnout), where there is nothing to shift for
+const float RUMBLE_REDLINE_REVS      = 0.85f;  // share of the rev range where the hint starts
+const float RUMBLE_REDLINE_LOW       = 0.12f;  // light motor at RUMBLE_REDLINE_REVS, clear of its floor
+const float RUMBLE_REDLINE_TOP       = 0.25f;  // light motor at the top of the range
+const float RUMBLE_REDLINE_MIN_SPEED = 1.0f;   // m/s; slower than this the car is stopped and the hint is silent
 
 inline float RumbleClamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+
+// from `low` at x = `from` to `high` at x = `to`, held at either end
+inline float RumbleLerpRange(float x, float from, float to, float low, float high) {
+  return low + (high - low) * RumbleClamp01((x - from) / (to - from));
+}
 
 // PS2 InputEffectState ramp: starts at amplitude, falls linearly to the floor over its time, then cuts to 0
 struct RumbleRamp {
@@ -360,6 +374,7 @@ struct RumbleMixer {
   float                 fDt;
   float                 fPulse[2];
   float                 fTexture[2];
+  float                 fUnfaded[2];  // the textures as they would play without the fatigue fade
   bool                  bImpactPlaying;
 
   void Begin(const RumbleSettings& settings, float dt) {
@@ -367,6 +382,7 @@ struct RumbleMixer {
     fDt            = dt;
     fPulse[0]      = fPulse[1] = 0.0f;
     fTexture[0]    = fTexture[1] = 0.0f;
+    fUnfaded[0]    = fUnfaded[1] = 0.0f;
     bImpactPlaying = false;
   }
 
@@ -379,7 +395,10 @@ struct RumbleMixer {
 
   void AddTexture(RumbleCategory category, RumbleTextureState& state, float left, float right) {
     float fatigue = state.Update(left > 0.0f || right > 0.0f, fDt);
-    float scale   = pSettings->category[category] * fatigue;
+    float scale   = pSettings->category[category];
+    if (left * scale > fUnfaded[0]) fUnfaded[0] = left * scale;
+    if (right * scale > fUnfaded[1]) fUnfaded[1] = right * scale;
+    scale *= fatigue;
     if (left * scale > fTexture[0]) fTexture[0] = left * scale;
     if (right * scale > fTexture[1]) fTexture[1] = right * scale;
   }
@@ -393,23 +412,26 @@ struct RumbleMixer {
   }
 
   void Resolve(int& leftMotor, int& rightMotor) const {
-    float duck  = bImpactPlaying ? RUMBLE_DUCK_LEVEL : 1.0f;
-    float left  = fPulse[0] > fTexture[0] * duck ? fPulse[0] : fTexture[0] * duck;
-    float right = fPulse[1] > fTexture[1] * duck ? fPulse[1] : fTexture[1] * duck;
-    leftMotor   = ToMotor(left, pSettings->intensity * pSettings->leftMotorScale);
-    rightMotor  = ToMotor(right, pSettings->intensity * pSettings->rightMotorScale);
-    if (pSettings->swapMotors) {
-      int tmp    = leftMotor;
-      leftMotor  = rightMotor;
-      rightMotor = tmp;
+    float duck     = bImpactPlaying ? RUMBLE_DUCK_LEVEL : 1.0f;
+    float scale[2] = {pSettings->intensity * pSettings->leftMotorScale, pSettings->intensity * pSettings->rightMotorScale};
+    bool  swap     = pSettings->swapMotors;
+    int   motor[2];
+    for (int ch = 0; ch < 2; ch++) {
+      // the floor belongs to the physical motor the level ends up on, after the swap
+      int floor   = ToMotor(RUMBLE_MOTOR_FLOOR[swap ? 1 - ch : ch], 1.0f);
+      int texture = ToMotor(fTexture[ch] * duck, scale[ch]);
+      // the fatigue fade lowers a texture no further than the floor: one that plays unfaded stays felt, while one
+      // fading out on its own still cuts to 0 once it passes under the floor
+      if (texture < floor && ToMotor(fUnfaded[ch] * duck, scale[ch]) >= floor) texture = floor;
+      int pulse = ToMotor(fPulse[ch], scale[ch]);
+      motor[ch] = ApplyFloor(pulse > texture ? pulse : texture, floor);
     }
-    // after the swap: the floor belongs to the physical motor the level ends up on
-    leftMotor  = ApplyFloor(leftMotor, RUMBLE_MOTOR_FLOOR[0]);
-    rightMotor = ApplyFloor(rightMotor, RUMBLE_MOTOR_FLOOR[1]);
+    leftMotor  = motor[swap ? 1 : 0];
+    rightMotor = motor[swap ? 0 : 1];
   }
 
   // under the floor plays as nothing; at or above it the level passes unchanged
-  static int ApplyFloor(int motor, float floor) { return motor < ToMotor(floor, 1.0f) ? 0 : motor; }
+  static int ApplyFloor(int motor, int floor) { return motor < floor ? 0 : motor; }
 };
 
 // --- the effects: car snapshot + detected events + time + settings in, motor and trigger levels out ---
@@ -503,23 +525,14 @@ class RumbleEffects {
 
   // PS2 InputEffectState values unless noted
   void StartEvents(const RumbleCarSnapshot& car, const RumbleEvents& e, const RumbleShiftFeel& shift) {
-    if (e.impact > 0.0f) {
-      float strength = RumbleClamp01(e.impact);
-      m.PulseRight.Start(ImpactRattlePoints, _countof(ImpactRattlePoints), strength);
-      // the heavy motor only kicks in for proper hits
-      if (strength > 0.4f) m.PulseLeft.Start(ImpactPunchPoints, _countof(ImpactPunchPoints), strength);
-    }
-    if (e.landing > 0.0f) {
-      float strength = RumbleClamp01(e.landing);
-      m.LandingRight.Start(ImpactRattlePoints, _countof(ImpactRattlePoints), strength);
-      if (strength > 0.4f) m.LandingLeft.Start(ImpactPunchPoints, _countof(ImpactPunchPoints), strength);
-    }
+    if (e.impact > 0.0f) StartHit(m.PulseLeft, m.PulseRight, e.impact);
+    if (e.landing > 0.0f) StartHit(m.LandingLeft, m.LandingRight, e.landing);
     if (e.bump) {
       // every bump ticks the light motor; the heavy motor joins only for hard ones, so a kerb strip doesn't machine-gun it
       float bump     = RumbleClamp01(e.bumpStrength);
       float strength = 0.35f + 0.65f * bump;
       m.BumpRight.Start(BumpPoints, _countof(BumpPoints), strength * 0.5f);
-      if (bump > 0.3f) m.BumpLeft.Start(BumpPoints, _countof(BumpPoints), strength * 0.8f);
+      if (bump > RUMBLE_BUMP_HEAVY_MIN) m.BumpLeft.Start(BumpPoints, _countof(BumpPoints), strength * 0.8f);
     }
     if (e.nosEngage && car.nosEngaged) m.NOSKick.Start(1.0f, 0.5f, 0.5f);                   // PS2: 2 s, shortened
     if (e.gearShift && shift.fTime > 0.0f) m.ShiftTick.Start(1.0f, shift.fFloor, shift.fTime);  // PS2 uses 0.4 for 0.5 s
@@ -531,6 +544,13 @@ class RumbleEffects {
       m.ShiftCueRight.Start(MissShiftPoints, _countof(MissShiftPoints), 0.5f);
       m.TriggerCue.Start(TriggerMissPoints, _countof(TriggerMissPoints), 0.25f);
     }
+  }
+
+  // impact or landing: the light-motor rattle always, the heavy punch only for proper hits
+  static void StartHit(RumblePulse& heavy, RumblePulse& light, float strength) {
+    strength = RumbleClamp01(strength);
+    light.Start(ImpactRattlePoints, _countof(ImpactRattlePoints), strength);
+    if (strength > RUMBLE_HIT_HEAVY_MIN) heavy.Start(ImpactPunchPoints, _countof(ImpactPunchPoints), strength);
   }
 
   const RumbleSurfaceWaves* SurfaceOf(const RumbleCarSnapshot& car, int wheel) const {
@@ -553,22 +573,19 @@ class RumbleEffects {
     m.Mixer.AddTexture(kRumbleSurface, m.RoadTexture, roadLeft * scale, roadRight * scale);
   }
 
-  // engine: a Car texture. Driving, it is only the redline hint, on the light motor from RUMBLE_REDLINE_REVS up; in
-  // the countdown it is the idle hum. Off when the engine isn't turning or the range is unknown.
+  // engine: a Car texture on the light motor only. Driving, it is only the redline hint, from RUMBLE_REDLINE_REVS up
+  // in a moving car; in the countdown it is the engine running on the grid. Off when the engine isn't turning or the
+  // range is unknown.
   void MixEngine(const RumbleCarSnapshot& car) {
-    float left = 0.0f, right = 0.0f;
+    float light = 0.0f;
     if (car.rpm > 0.0f && car.maxRpm > 0.0f) {
       float share = car.rpm / car.maxRpm;
-      if (car.state == kRumbleCountdown) {
-        float t = RumbleClamp01((share - RUMBLE_ENGINE_LOW_REVS) / (RUMBLE_ENGINE_HIGH_REVS - RUMBLE_ENGINE_LOW_REVS));
-        left    = RUMBLE_ENGINE_IDLE[0] + (RUMBLE_ENGINE_TOP[0] - RUMBLE_ENGINE_IDLE[0]) * t;
-        right   = RUMBLE_ENGINE_IDLE[1] + (RUMBLE_ENGINE_TOP[1] - RUMBLE_ENGINE_IDLE[1]) * t;
-      } else if (!car.dragRace && share >= RUMBLE_REDLINE_REVS) {
-        float t = RumbleClamp01((share - RUMBLE_REDLINE_REVS) / (1.0f - RUMBLE_REDLINE_REVS));
-        right   = RUMBLE_REDLINE_LOW + (RUMBLE_REDLINE_TOP - RUMBLE_REDLINE_LOW) * t;
-      }
+      if (car.state == kRumbleCountdown)
+        light = RumbleLerpRange(share, RUMBLE_ENGINE_LOW_REVS, RUMBLE_ENGINE_HIGH_REVS, RUMBLE_ENGINE_IDLE, RUMBLE_ENGINE_TOP);
+      else if (!car.dragRace && car.speed >= RUMBLE_REDLINE_MIN_SPEED && share >= RUMBLE_REDLINE_REVS)
+        light = RumbleLerpRange(share, RUMBLE_REDLINE_REVS, 1.0f, RUMBLE_REDLINE_LOW, RUMBLE_REDLINE_TOP);
     }
-    m.Mixer.AddTexture(kRumbleCar, m.EngineTexture, left, right);
+    m.Mixer.AddTexture(kRumbleCar, m.EngineTexture, 0.0f, light);
   }
 
   // lockup, wheelspin and slides; adds their textures to the mixer

@@ -51,17 +51,17 @@ bool Connected(DWORD pad) {
 
 WORD PercentToLevel(int percent) { return (WORD)(percent * 65535 / 100); }
 
-void StepMotor(DWORD pad, bool heavy, const char* name) {
+enum Motor { kHeavy, kLight };
+
+void StepMotor(DWORD pad, Motor motor) {
+  const char* name = motor == kHeavy ? "heavy (left)" : "light (right)";
   std::printf("\n%s motor, %d - %d %% in %d %% steps (%.1f s each, %.1f s silence between)\n", name, kStepPercent,
               kMaxPercent, kStepPercent, kHoldMs / 1000.0, kSilenceMs / 1000.0);
   for (int percent = kStepPercent; percent <= kMaxPercent; percent += kStepPercent) {
     WORD level = PercentToLevel(percent);
     std::printf("  %s %3d %%  (%5u / 65535) ... ", name, percent, (unsigned)level);
     std::fflush(stdout);
-    if (heavy)
-      SetMotors(pad, level, 0);
-    else
-      SetMotors(pad, 0, level);
+    SetMotors(pad, motor == kHeavy ? level : 0, motor == kLight ? level : 0);
     Sleep(kHoldMs);
     SetMotors(pad, 0, 0);
     std::printf("off\n");
@@ -102,8 +102,8 @@ int main(int argc, char** argv) {
   std::printf("Rumble calibration on XInput pad %d. Hold the pad as you would while playing.\n", pad);
   std::printf("Note the lowest level of each motor that you clearly feel spinning. Ctrl+C stops at any time.\n");
 
-  StepMotor((DWORD)pad, true, "heavy (left)");
-  StepMotor((DWORD)pad, false, "light (right)");
+  StepMotor((DWORD)pad, kHeavy);
+  StepMotor((DWORD)pad, kLight);
 
   StopMotors();
   std::printf("\nDone. The lowest clearly felt level of each motor is its motor floor.\n");
