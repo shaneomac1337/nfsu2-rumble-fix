@@ -199,10 +199,14 @@ TEST_CASE("the countdown ignores hits and bumps") {
 // --- mixing ---
 
 TEST_CASE("an impact ducks the textures") {
-  RumbleSettings    s;
+  RumbleSettings s;
+  // turned up so the NOS sustain's heavy share stays above the heavy motor's floor even when ducked
+  s.intensity            = 2.0f;
+  s.leftMotorScale       = 2.0f;
+  s.category[kRumbleCar] = 2.0f;
   RumbleEffects     fx;
   RumbleCarSnapshot car = Driving();
-  car.nosEngaged        = true;  // the NOS sustain texture on both motors
+  car.nosEngaged        = true;  // the NOS sustain texture
   RumbleLevels plain    = fx.Update(car, NoEvents(), 0.0, s);
   REQUIRE(plain.left > 0);
 
@@ -221,15 +225,15 @@ TEST_CASE("a long texture fades but never to nothing, and recovers after a quiet
   RumbleCarSnapshot car   = Driving();
   car.nosEngaged          = true;
   RumbleLevels      fresh = fx.Update(car, NoEvents(), 0.0, s);
-  REQUIRE(fresh.left > 0);
+  REQUIRE(fresh.right > 0);
   RumbleLevels faded = Hold(fx, car, TICK, 10.0, s);
-  CHECK(faded.left < fresh.left);
-  CHECK(faded.left > 0);
+  CHECK(faded.right < fresh.right);
+  CHECK(faded.right > 0);
 
   RumbleCarSnapshot quiet = Driving();
   Hold(fx, quiet, 10.0 + TICK, 15.0, s);
   RumbleLevels back = fx.Update(car, NoEvents(), 15.0 + TICK, s);
-  CHECK(back.left == fresh.left);
+  CHECK(back.right == fresh.right);
 }
 
 TEST_CASE("pulses don't fade") {
@@ -242,6 +246,118 @@ TEST_CASE("pulses don't fade") {
   e.gearShift    = true;
   RumbleLevels out = fx.Update(car, e, 9.0 + TICK, s);
   CHECK(Share(out.left) == doctest::Approx(0.55).epsilon(0.001));
+}
+
+// --- motor floor: a motor is either off or clearly felt ---
+
+namespace {
+
+// 0 or at or above that motor's floor (to the pad's 1/65535 resolution)
+bool OffOrAboveFloor(int level, int motor) { return level == 0 || Share(level) >= RUMBLE_MOTOR_FLOOR[motor] - 1.0 / 65535.0; }
+
+RumbleCarSnapshot LockedUp(float brake) {
+  RumbleCarSnapshot car = Driving();
+  car.brake             = brake;
+  for (int i = 0; i < 4; i++) car.slip[i] = -15.0f;
+  return car;
+}
+
+RumbleEvents Bump(float strength) {
+  RumbleEvents e = {};
+  e.bump         = true;
+  e.bumpStrength = strength;
+  return e;
+}
+
+}  // namespace
+
+TEST_CASE("every non-zero motor level is at or above that motor's floor") {
+  struct Scenario {
+    const char*       name;
+    RumbleCarSnapshot car;
+    RumbleEvents      first;  // events on the first tick only
+  };
+  RumbleCarSnapshot nos = Driving();
+  nos.nosEngaged        = true;
+  RumbleEvents shift    = {};
+  shift.gearShift       = true;
+  Scenario scenarios[]  = {
+      {"hard hit", Driving(), Hit(1.0f)}, {"light hit", Driving(), Hit(0.3f)},     {"hard bump", Driving(), Bump(1.0f)},
+      {"soft bump", Driving(), Bump(0.0f)}, {"nos", nos, NoEvents()},              {"shift", Driving(), shift},
+      {"lockup", LockedUp(1.0f), NoEvents()}, {"half lockup", LockedUp(0.5f), NoEvents()},
+  };
+  for (const Scenario& sc : scenarios) {
+    for (int step = 1; step <= 20; step++) {
+      RumbleSettings s;
+      s.intensity = step * 0.05f;
+      CAPTURE(sc.name);
+      CAPTURE(s.intensity);
+      RumbleEffects fx;
+      RumbleLevels  out = fx.Update(sc.car, sc.first, 0.0, s);
+      CHECK(OffOrAboveFloor(out.left, 0));
+      CHECK(OffOrAboveFloor(out.right, 1));
+      for (double t = TICK; t <= 1.5; t += TICK) {
+        out = fx.Update(sc.car, NoEvents(), t, s);
+        CHECK(OffOrAboveFloor(out.left, 0));
+        CHECK(OffOrAboveFloor(out.right, 1));
+      }
+    }
+  }
+}
+
+TEST_CASE("lowering intensity makes a weak effect drop out instead of going under the floor") {
+  RumbleSettings s;
+  s.intensity = 0.5f;
+  RumbleEffects half;
+  RumbleLevels  out = half.Update(Driving(), Hit(0.3f), 0.0, s);  // a light hit: light motor only
+  REQUIRE(out.right > 0);
+
+  s.intensity = 0.2f;
+  RumbleEffects low;
+  out = low.Update(Driving(), Hit(0.3f), 0.0, s);
+  CHECK(out.right == 0);
+  CHECK(out.left == 0);
+}
+
+TEST_CASE("a fading hit cuts to nothing once it passes under the floor, and stays off") {
+  RumbleSettings s;
+  RumbleEffects  fx;
+  RumbleLevels   out = fx.Update(Driving(), Hit(0.3f), 0.0, s);
+  REQUIRE(out.right > 0);
+  bool off = false;
+  for (double t = TICK; t <= 0.5; t += TICK) {
+    out = fx.Update(Driving(), NoEvents(), t, s);
+    CAPTURE(t);
+    CHECK(OffOrAboveFloor(out.right, 1));
+    if (off) CHECK(out.right == 0);
+    if (out.right == 0) off = true;
+  }
+  CHECK(off);  // the tail of the small envelope runs to 0.8 s, the floor ends it well before 0.5 s
+}
+
+TEST_CASE("the floor belongs to the physical motor, also with swap motors") {
+  // a light hit at 0.15: above the light motor's floor, under the heavy motor's
+  REQUIRE(0.15 >= RUMBLE_MOTOR_FLOOR[1]);
+  REQUIRE(0.15 < RUMBLE_MOTOR_FLOOR[0]);
+  RumbleSettings s;
+  RumbleEffects  plain;
+  RumbleLevels   out = plain.Update(Driving(), Hit(0.15f), 0.0, s);
+  CHECK(out.right > 0);
+
+  s.swapMotors = true;
+  RumbleEffects swapped;
+  out = swapped.Update(Driving(), Hit(0.15f), 0.0, s);
+  CHECK(out.left == 0);  // the light effect lands on the heavy motor, where it is under the floor
+  CHECK(out.right == 0);
+}
+
+TEST_CASE("the triggers are not floored") {
+  RumbleSettings s;
+  s.triggerIntensity = 0.05f;
+  RumbleEffects fx;
+  RumbleLevels  out = fx.Update(LockedUp(1.0f), NoEvents(), 0.0, s);
+  CHECK(out.leftTrigger > 0);
+  CHECK(Share(out.leftTrigger) < RUMBLE_MOTOR_FLOOR[1]);
 }
 
 // --- car effects ---
@@ -298,7 +414,7 @@ TEST_CASE("the shift-timing cue plays only on Perfect or Miss") {
   CHECK(Share(out.rightTrigger) == doctest::Approx(0.25).epsilon(0.001));
 }
 
-TEST_CASE("NOS engaging kicks, then a faint sustain while it burns, then nothing") {
+TEST_CASE("NOS engaging kicks, then a light-motor sustain while it burns, then nothing") {
   RumbleSettings    s;
   RumbleEffects     fx;
   RumbleCarSnapshot car = Driving();
@@ -310,7 +426,7 @@ TEST_CASE("NOS engaging kicks, then a faint sustain while it burns, then nothing
   CHECK(Share(out.right) == doctest::Approx(0.3).epsilon(0.001));
 
   out = Hold(fx, car, TICK, 0.7, s);
-  CHECK(Share(out.left) == doctest::Approx(0.15).epsilon(0.001));
+  CHECK(out.left == 0);  // the sustain's heavy share is under the heavy motor's floor
   CHECK(Share(out.right) == doctest::Approx(0.30).epsilon(0.001));
 
   out = Hold(fx, Driving(), 0.7 + TICK, 0.8, s);
@@ -351,13 +467,6 @@ TEST_CASE("a landing is a Surface effect") {
 }
 
 // --- tyres and triggers ---
-
-RumbleCarSnapshot LockedUp(float brake) {
-  RumbleCarSnapshot car = Driving();
-  car.brake             = brake;
-  for (int i = 0; i < 4; i++) car.slip[i] = -15.0f;
-  return car;
-}
 
 TEST_CASE("full lockup buzzes the motors and pulses the left trigger") {
   RumbleSettings s;
@@ -428,7 +537,7 @@ struct FakeBackend : RumbleBackend {
 
 RumbleCarSnapshot Nos() {
   RumbleCarSnapshot car = Driving();
-  car.nosEngaged        = true;  // steady texture: heavy 15 %, light 30 %
+  car.nosEngaged        = true;  // steady texture: light 30 % (its heavy share is under the floor)
   return car;
 }
 
@@ -454,12 +563,12 @@ TEST_CASE("a steady level is sent once, and a slow fade costs one call per 1 % s
   RumbleDevice   dev(pad);
   for (double t = 0.0; t <= 1.0; t += TICK) dev.Tick(Nos(), NoEvents(), t, s, 0);
   CHECK(pad.motorCalls == 1);
-  CHECK(pad.left[0] == RumbleRoundToPercent((int)(0.15f * 65535.0f)));
+  CHECK(pad.left[0] == 0);
   CHECK(pad.right[0] == RumbleRoundToPercent((int)(0.30f * 65535.0f)));
 
-  // fatigue takes heavy 15 -> 9 % and light 30 -> 18 %: at most 18 changes over 300 ticks
+  // fatigue takes light 30 -> 18 %: at most 12 changes over 300 ticks
   for (double t = 1.0 + TICK; t <= 9.0; t += TICK) dev.Tick(Nos(), NoEvents(), t, s, 0);
-  CHECK(pad.motorCalls <= 1 + 18);
+  CHECK(pad.motorCalls <= 1 + 12);
   CHECK(pad.motorCalls > 5);
 }
 
@@ -482,11 +591,11 @@ TEST_CASE("rumble goes to the chosen pad, and the pad it leaves is stopped") {
   FakeBackend    pads;
   RumbleDevice   dev(pads);
   dev.Tick(Nos(), NoEvents(), 0.0, s, 0);
-  CHECK(pads.left[0] > 0);
+  CHECK(pads.right[0] > 0);
   dev.Tick(Nos(), NoEvents(), TICK, s, 2);
   CHECK(pads.left[0] == 0);
   CHECK(pads.right[0] == 0);
-  CHECK(pads.left[2] > 0);
+  CHECK(pads.right[2] > 0);
   CHECK(pads.left[1] == -1);
 }
 
@@ -498,7 +607,7 @@ TEST_CASE("a disconnected pad gets its level again once it comes back") {
   dev.Tick(Nos(), NoEvents(), 0.0, s, 0);
   pad.connected = true;
   dev.Tick(Nos(), NoEvents(), TICK, s, 0);
-  CHECK(pad.left[0] > 0);
+  CHECK(pad.right[0] > 0);
 }
 
 TEST_CASE("auto trigger mode uses trigger rumble only with exactly one real Xbox pad") {
@@ -543,7 +652,7 @@ TEST_CASE("leaving the trigger backend zeroes it") {
   dev.Tick(Nos(), NoEvents(), TICK, s, 0);
   CHECK(pads.wgi[0] == 0.0);
   CHECK(pads.wgi[1] == 0.0);
-  CHECK(pads.left[0] > 0);
+  CHECK(pads.right[0] > 0);
 }
 
 TEST_CASE("trigger rumble off never touches the trigger backend") {
@@ -555,7 +664,7 @@ TEST_CASE("trigger rumble off never touches the trigger backend") {
   dev.Tick(Nos(), NoEvents(), 0.0, s, 0);
   CHECK(pad.queries == 0);
   CHECK(pad.triggerCalls == 0);
-  CHECK(pad.left[0] > 0);
+  CHECK(pad.right[0] > 0);
 }
 
 TEST_CASE("the watchdog stops the motors when ticks cease or focus is lost") {
@@ -564,15 +673,15 @@ TEST_CASE("the watchdog stops the motors when ticks cease or focus is lost") {
   RumbleDevice   dev(pad);
   dev.Tick(Nos(), NoEvents(), 0.0, s, 0);
   dev.Watchdog(0.1, true, s);
-  CHECK(pad.left[0] > 0);
+  CHECK(pad.right[0] > 0);
   dev.Watchdog(0.3, true, s);
   CHECK(pad.left[0] == 0);
   CHECK(pad.right[0] == 0);
 
   dev.Tick(Nos(), NoEvents(), 1.0, s, 0);  // ticking again resumes
-  CHECK(pad.left[0] > 0);
+  CHECK(pad.right[0] > 0);
   dev.Watchdog(1.0, false, s);
-  CHECK(pad.left[0] == 0);
+  CHECK(pad.right[0] == 0);
 }
 
 TEST_CASE("the watchdog stops a hit that was playing") {
@@ -592,12 +701,15 @@ TEST_CASE("stop-all zeroes every pad and the triggers, and the device resends af
   RumbleDevice   dev(pads);
   dev.Tick(Nos(), NoEvents(), 0.0, s, 0);
   RumbleStopAllPads(pads, s);
-  for (int i = 0; i < 4; i++) CHECK(pads.left[i] == 0);
+  for (int i = 0; i < 4; i++) {
+    CHECK(pads.left[i] == 0);
+    CHECK(pads.right[i] == 0);
+  }
   CHECK(pads.triggerCalls == 1);
   CHECK(pads.wgi[0] == 0.0);
 
   dev.Tick(Nos(), NoEvents(), TICK, s, 0);
-  CHECK(pads.left[0] > 0);
+  CHECK(pads.right[0] > 0);
 }
 
 TEST_CASE("stop-all from DLL detach skips the trigger backend, and does nothing when disabled") {

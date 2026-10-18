@@ -173,52 +173,64 @@ RumbleCarSnapshot Revving(float rpm, RumbleGameState state = kRumbleDriving) {
   return car;
 }
 
-}  // namespace
-
-TEST_CASE("the engine is a faint texture that grows with RPM") {
+// Intensity and both motor scales turned all the way up, so the faint engine texture clears the motor floors
+RumbleSettings Loud() {
   RumbleSettings s;
-  RumbleEffects  idle, mid, high;
-  RumbleLevels   atIdle = idle.Update(Revving(1000.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels   atMid  = mid.Update(Revving(4800.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels   atHigh = high.Update(Revving(7800.0f), RumbleEvents(), 0.0, s);
-  CHECK(atIdle.left > 0);
-  CHECK(atMid.left > atIdle.left);
-  CHECK(atHigh.left > atMid.left);
-  CHECK(atHigh.right > atIdle.right);
-  // faint: well under the weakest gear knock (the low preset's 0.3)
-  CHECK(Share(atHigh.left) < 0.15);
-  CHECK(Share(atHigh.right) < 0.15);
+  s.intensity       = 2.0f;
+  s.leftMotorScale  = 2.0f;
+  s.rightMotorScale = 2.0f;
+  return s;
 }
 
-TEST_CASE("an idling engine is only a faint hum, a small part of the engine at high revs") {
+}  // namespace
+
+TEST_CASE("the engine is a faint texture, under both motor floors at the default settings") {
   RumbleSettings s;
   RumbleEffects  idle, high;
   RumbleLevels   atIdle = idle.Update(Revving(850.0f), RumbleEvents(), 0.0, s);
   RumbleLevels   atHigh = high.Update(Revving(7800.0f), RumbleEvents(), 0.0, s);
-  CHECK(atIdle.left > 0);
-  CHECK(atIdle.right > 0);
-  CHECK(atIdle.left * 4 < atHigh.left);
-  CHECK(atIdle.right * 4 < atHigh.right);
+  CHECK(atIdle.left == 0);
+  CHECK(atIdle.right == 0);
+  CHECK(atHigh.left == 0);
+  CHECK(atHigh.right == 0);
+}
+
+TEST_CASE("the engine grows with RPM") {
+  RumbleSettings s = Loud();
+  RumbleEffects  idle, mid, high;
+  RumbleLevels   atIdle = idle.Update(Revving(1000.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   atMid  = mid.Update(Revving(4800.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   atHigh = high.Update(Revving(7800.0f), RumbleEvents(), 0.0, s);
+  CHECK(atIdle.left == 0);  // the idle hum stays under the floors even turned up
+  CHECK(atIdle.right == 0);
+  CHECK(atMid.left > 0);
+  CHECK(atHigh.left > atMid.left);
+  CHECK(atHigh.right > atMid.right);
+  // faint even turned up: under the max gear knock
+  CHECK(Share(atHigh.left) < 0.5);
+  CHECK(Share(atHigh.right) < 0.5);
 }
 
 TEST_CASE("the engine follows RPM from tick to tick") {
-  RumbleSettings s;
+  RumbleSettings s = Loud();
   RumbleEffects  fx;
-  RumbleLevels   low  = fx.Update(Revving(2000.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   low  = fx.Update(Revving(5000.0f), RumbleEvents(), 0.0, s);
   RumbleLevels   high = fx.Update(Revving(7000.0f), RumbleEvents(), TICK, s);
-  RumbleLevels   back = fx.Update(Revving(2000.0f), RumbleEvents(), 2 * TICK, s);
+  RumbleLevels   back = fx.Update(Revving(5000.0f), RumbleEvents(), 2 * TICK, s);
+  REQUIRE(low.left > 0);
   CHECK(high.left > low.left);
   CHECK(back.left == low.left);
 }
 
 TEST_CASE("the engine is scaled by the Car setting") {
-  RumbleSettings s;
+  RumbleSettings s = Loud();
   RumbleEffects  full;
   RumbleLevels   atFull = full.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
-  s.category[kRumbleCar] = 0.5f;
-  RumbleEffects half;
-  RumbleLevels  atHalf = half.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
-  CHECK(Share(atHalf.left) == doctest::Approx(Share(atFull.left) * 0.5).epsilon(0.01));
+  s.category[kRumbleCar] = 2.0f;
+  RumbleEffects twice;
+  RumbleLevels  atTwice = twice.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
+  REQUIRE(atFull.left > 0);
+  CHECK(Share(atTwice.left) == doctest::Approx(Share(atFull.left) * 2.0).epsilon(0.01));
   s.category[kRumbleCar] = 0.0f;
   RumbleEffects off;
   RumbleLevels  atOff = off.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
@@ -227,7 +239,7 @@ TEST_CASE("the engine is scaled by the Car setting") {
 }
 
 TEST_CASE("no engine without a running engine or a known rev range") {
-  RumbleSettings s;
+  RumbleSettings s = Loud();
   RumbleEffects  stalled;
   RumbleLevels   out = stalled.Update(Revving(0.0f), RumbleEvents(), 0.0, s);
   CHECK(out.left == 0);
@@ -241,7 +253,7 @@ TEST_CASE("no engine without a running engine or a known rev range") {
 }
 
 TEST_CASE("the countdown plays the engine, revving included, but nothing else of the car") {
-  RumbleSettings    s;
+  RumbleSettings    s = Loud();
   RumbleEffects     driving, countdown;
   RumbleLevels      drive = driving.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
   RumbleCarSnapshot car   = Revving(6000.0f, kRumbleCountdown);
