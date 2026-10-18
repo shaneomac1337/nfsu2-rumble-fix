@@ -82,13 +82,13 @@ enum RumbleGameState {
   kRumbleReplay,
   kRumbleIntro,      // pre-race fly-by and intro, before the countdown: silent, as on the GC
   kRumbleAutopilot,  // the AI drives the player's car (driver type 2, after the finish line?): silent
-  kRumbleCountdown,  // pre-race countdown: engine and baseline only
+  kRumbleCountdown,  // pre-race countdown: the engine and the road roll only
   kRumbleDriving,    // races and free roam
 };
 
 // the player drives: every effect and every detected event
 inline bool RumbleIsLive(RumbleGameState state) { return state == kRumbleDriving; }
-// anything plays at all: driving, and the engine and baseline of the countdown
+// anything plays at all: driving, and the engine and road roll of the countdown
 inline bool RumbleIsAudible(RumbleGameState state) { return state == kRumbleDriving || state == kRumbleCountdown; }
 
 // Car snapshot: what the game layer read from the player's car this tick. Zero-initialise and fill what is known.
@@ -153,7 +153,7 @@ const float RUMBLE_FATIGUE_RESET = 2.5f;
 // motor floor: below it a motor barely spins, so the mixer plays 0 instead. Heavy (left) motor, light (right) motor,
 // as fractions of full, from the calibration tool (ticket 01): on the maintainer's pad both motors make sound from 2 %,
 // the heavy one is a clear rumble from 10 %, and the light one shimmers below about 20 %, which is the faint hiss the
-// Baseline wants, so its floor stays at 8 %. The triggers have no floor.
+// engine shimmer wants, so its floor stays at 8 %. The triggers have no floor.
 const float RUMBLE_MOTOR_FLOOR[2] = {0.10f, 0.08f};
 
 // heavy motor, light motor, right impulse trigger, length in seconds
@@ -514,7 +514,7 @@ class RumbleEffects {
     // the road roll also plays in the countdown, but it fades out at a standstill, so on the grid it is silent
     MixSurfaces(car, dt);
 
-    // the countdown plays only these: the engine and the baseline (spec, game-state rules)
+    // the countdown plays only these: the road roll above and the engine (spec, game-state rules)
     MixEngine(car, dt);
 
     m.Mixer.Resolve(out.left, out.right);
@@ -736,7 +736,7 @@ class RumbleEffects {
     if (v > right) right = v;
     v = m.TriggerCue.GetValue() * carScale;
     if (v > right) right = v;
-    rightTrigger = countdown ? 0.0f : right;  // nothing on the triggers in the countdown: engine and baseline only
+    rightTrigger = countdown ? 0.0f : right;  // nothing on the triggers in the countdown: engine and road roll only
 
     leftTrigger *= settings.triggerIntensity;
     rightTrigger *= settings.triggerIntensity;

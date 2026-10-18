@@ -23,7 +23,7 @@
 
 // What a surface feels like. The values index RumbleUG2SurfaceWaves, the table handed to RumbleEffects.
 enum RumbleUG2SurfaceClass {
-  kSurfaceTarmac,    // roads, and anything not listed: the baseline only
+  kSurfaceTarmac,    // roads, and anything not listed: no road texture
   kSurfaceKerb,      // striped kerbs: a quick run of hits (RumbleDetectKerb)
   kSurfaceOffroad,   // dirt, gravel, grass
   kSurfaceRough,     // cobbles, stairs, wood planks, metal grates
@@ -80,19 +80,20 @@ inline int RumbleUG2SurfaceClassOf(int id) {
 // Motor roles (ADR 0003): the heavy motor plays no road texture, only the steady speed-scaled roll of off-road and
 // water (a constant offset, no wave); every wave and grain is on the light channels (2, 3).
 //
-// Tarmac and kerbs play the Baseline only: light motor, an offset of 0.20 rising to 0.25 by 50 km/h (the GC road-noise
-// speed ramp) with a faint 25 Hz shimmer, i.e. 8-10 % on the motor, just over the light motor's floor (8 %) and under
-// the weakest event (a 0-strength bump knocks the light motor at 17.5 %). The heavy rolls start at 0.3 (12 %, just over
+// Tarmac and kerbs play no road texture: on smooth road the engine shimmer (RumbleCore.h) is the only steady feel, off
+// the gas a faint 9 % and growing with the pedal. The user found the old light-motor Baseline there too strong and
+// noticeable and asked for it gone (2026-10-18). Water keeps that light hiss under its slow wave: an offset of 0.20
+// rising to 0.25 by 50 km/h with a faint 25 Hz shimmer, 8-10 % on the motor. The heavy rolls start at 0.3 (12 %, just over
 // the heavy floor of 10 %) so they are felt as soon as the car rolls. The core fades every roll out towards a standstill
 // (RUMBLE_ROAD_FULL_SPEED) and the motor floor cuts it to 0 on the way, so a stopped car plays none of it.
-const RumbleWaveRecord RUMBLE_BASELINE_LIGHT = {0.0f, 0.0f, 0.20f, 0.0f, 25.0f, 0.02f, 0.25f, 13.9f};
-const RumbleWaveRecord RUMBLE_NO_WAVE        = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+const RumbleWaveRecord RUMBLE_WATER_HISS = {0.0f, 0.0f, 0.20f, 0.0f, 25.0f, 0.02f, 0.25f, 13.9f};
+const RumbleWaveRecord RUMBLE_NO_WAVE    = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
 const RumbleSurfaceWaves RumbleUG2SurfaceWaves[kSurfaceClassCount] = {
-    // tarmac: the baseline, light motor only
-    {{RUMBLE_NO_WAVE, RUMBLE_NO_WAVE, RUMBLE_BASELINE_LIGHT, RUMBLE_NO_WAVE}, 4, {}, 0},
-    // kerb: the hits are events, the roll is the baseline
-    {{RUMBLE_NO_WAVE, RUMBLE_NO_WAVE, RUMBLE_BASELINE_LIGHT, RUMBLE_NO_WAVE}, 4, {}, 0},
+    // tarmac: no road texture
+    {{RUMBLE_NO_WAVE, RUMBLE_NO_WAVE, RUMBLE_NO_WAVE, RUMBLE_NO_WAVE}, 0, {}, 0},
+    // kerb: the hits are events, no roll
+    {{RUMBLE_NO_WAVE, RUMBLE_NO_WAVE, RUMBLE_NO_WAVE, RUMBLE_NO_WAVE}, 0, {}, 0},
     // off-road: a steady heavy roll, and on the light motor a grain with a slow roll wave over it, all growing with
     // speed
     {{{0.0f, 0.0f, 0.30f, 0.0f, 0.0f, 0.0f, 0.75f, 30.0f},
@@ -102,10 +103,10 @@ const RumbleSurfaceWaves RumbleUG2SurfaceWaves[kSurfaceClassCount] = {
      4, {}, 0},
     // rough: a quick rattle on the light motor only
     {{RUMBLE_NO_WAVE, RUMBLE_NO_WAVE, {25.0f, 0.05f, 0.28f, 0.0f, 45.0f, 0.25f, 0.45f, 30.0f}, RUMBLE_NO_WAVE}, 4, {}, 0},
-    // water: a steady heavy drag; the baseline and the slow wave of the water on the light motor
+    // water: a steady heavy drag; a light hiss and the slow wave of the water on the light motor
     {{{0.0f, 0.0f, 0.30f, 0.0f, 0.0f, 0.0f, 0.85f, 30.0f},
       RUMBLE_NO_WAVE,
-      RUMBLE_BASELINE_LIGHT,
+      RUMBLE_WATER_HISS,
       {3.0f, 0.03f, 0.0f, 0.0f, 5.0f, 0.15f, 0.0f, 30.0f}},
      4, {}, 0},
 };
