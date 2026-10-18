@@ -138,6 +138,7 @@ RumbleUG2Car SecondGear() {
   c.load[1]      = 0.2f;
   c.load[2]      = 0.3f;
   c.load[3]      = 0.4f;
+  c.mass         = 1250.0f;
   c.surface[0]   = 13;
   c.surface[1]   = 8;
   return c;
@@ -167,8 +168,27 @@ TEST_CASE("the snapshot carries the state, pedals, rpm and the four wheel loads"
   CHECK(s.brake == doctest::Approx(0.25f));
   CHECK(s.handBrake == doctest::Approx(1.0f));
   REQUIRE(s.nWheels == 4);
-  CHECK(s.load[0] == doctest::Approx(0.1f));
-  CHECK(s.load[3] == doctest::Approx(0.4f));
+}
+
+TEST_CASE("the snapshot's wheel loads are shares of the car's weight, mass x 9.8 (bodyGravity 0x7FBEF0)") {
+  RumbleUG2Car c = SecondGear();
+  c.mass         = 1.25f;
+  // a car at rest on flat ground: each wheel carries a quarter of 1.25 x 9.8 = 12.25
+  for (int i = 0; i < 4; i++) c.load[i] = 3.0625f;
+  RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleDriving, c);
+  for (int i = 0; i < 4; i++) CHECK(s.load[i] == doctest::Approx(0.25f));
+  c.load[0] = 24.5f;  // a landing on one wheel: two car weights
+  c.load[3] = 0.0f;   // a wheel in the air carries nothing
+  s         = RumbleMakeCarSnapshot(kRumbleDriving, c);
+  CHECK(s.load[0] == doctest::Approx(2.0f));
+  CHECK(s.load[3] == doctest::Approx(0.0f));
+}
+
+TEST_CASE("without a mass the snapshot has no wheel loads, rather than a division by zero") {
+  RumbleUG2Car c = SecondGear();
+  c.mass         = 0.0f;
+  RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleDriving, c);
+  for (int i = 0; i < 4; i++) CHECK(s.load[i] == 0.0f);
 }
 
 TEST_CASE("the snapshot maps the front surface id onto wheels 0-1 and the rear one onto 2-3") {
@@ -238,7 +258,7 @@ TEST_CASE("the telemetry header names every column, in the order of the lines") 
   CHECK(RumbleTelemetryHeader() ==
         "time,frame,device,state,flow,gameFlow,replay,raceStage,dragRace,shiftBonus,gearGrind,"
         "driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
-        "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,nosStart,"
+        "rpm,gas,brake,handBrake,load0,load1,load2,load3,mass,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,nosStart,"
         "nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
         ",contacts,hitInput,hitKind,slide"
         ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3"
@@ -248,7 +268,7 @@ TEST_CASE("the telemetry header names every column, in the order of the lines") 
 TEST_CASE("a telemetry line shows the tick, the state with its raw globals and the raw car") {
   CHECK(RumbleTelemetryLine(RacingSample()) ==
         "12.500,4711,0,driving,6,4,0,4,0,0.000,0,1,5.000,4.900,3.000,-4.000,0.000,3,0,"
-        "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,13,8,0,1,0,0,0,1,0.000,0.000,0,0.000,0.000,0,0,none"
+        "4500.0,0.750,0.250,1.000,0.100,0.200,0.300,0.400,1250.0,13,8,0,1,0,0,0,1,0.000,0.000,0,0.000,0.000,0,0,none"
         ",0,0.000,-,0.000"
         ",0,0,0,0,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000"
         ",0,0,0,0,xinput");

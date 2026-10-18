@@ -26,5 +26,5 @@ inline T RumbleAt(uintptr_t base, uintptr_t offset) {
 // car (MoverModeOwner)
 const uintptr_t kCarTuning = 0x20;  // physics/tuning info pointer
 // physics/tuning info, *(car+0x20)
-const uintptr_t kTuningMass   = 0x110;  // the mass the game's impact rumble divides by (0x5a9620)
+const uintptr_t kTuningMass   = 0x110;  // body mass: the impact rumble divides by it (0x5a9620), MoverBody 0x59B940 copies it
 const uintptr_t kTuningMaxRpm = 0x1F8;  // the HUD rev gauge's full scale (0x4C68D0)

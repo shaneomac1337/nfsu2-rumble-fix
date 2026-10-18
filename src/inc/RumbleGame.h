@@ -85,7 +85,8 @@ struct RumbleUG2Car {
   float         gas;             // car->input30 (car+0x30) +0x20C, 0-1
   float         handBrake;       // input +0x210, 0-1 (candidate)
   float         brake;           // input +0x214, 0-1 (candidate)
-  float         load[4];         // car+0x370, per wheel; the FF jolts when the sum is above 0.05
+  float         load[4];         // car+0x350+4i: each tyre's normal load (wheel+0x164), in mass x m/s^2; 0 in the air
+  float         mass;            // *(car+0x20)+0x110: the body's mass (MoverBody::RefreshParameters 0x59B940)
   unsigned char surfaceFlag[2];  // car+0x390/+0x391; the FF stops its effect 9 while either is set
   int           surface[2];      // car+0x394/+0x398 surface ids; 13 + speed above 23 m/s makes the FF rumble
   // tyres (ticket 10): per wheel, 0-1 front, 2-3 rear; the mover's export 0x5A5540 copies them from each wheel
@@ -129,6 +130,17 @@ inline void RumbleMapTyres(const RumbleUG2Car& car, RumbleCarSnapshot& s) {
   }
 }
 
+// Wheel loads (ticket 15): the tyre loads come in the body's mass units x m/s^2. At rest on flat ground the four sum
+// to mass x bodyGravity (0x7FBEF0 = 9.8, the weight VehicleMover::RefreshLoads 0x5AB990 preloads the springs with), so
+// dividing by that gives each wheel's share of the car's weight: 0.25 a wheel at rest, a sum of 1, and 2 for a wheel
+// landing with twice the car's weight on it. The share does not depend on the mass unit (kg or tonnes).
+const float RUMBLE_UG2_GRAVITY = 9.8f;
+
+inline void RumbleMapLoads(const RumbleUG2Car& car, RumbleCarSnapshot& s) {
+  float weight = car.mass * RUMBLE_UG2_GRAVITY;
+  for (int i = 0; i < 4; i++) s.load[i] = weight > 0.0f ? car.load[i] / weight : 0.0f;
+}
+
 // The core's car snapshot from the raw car: the tyres (and onGround) come from RumbleMapTyres, the surface classes
 // from the raw surface ids (RumbleSurfaces.h).
 inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const RumbleUG2Car& car) {
@@ -143,7 +155,7 @@ inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const Rumb
   s.dragRace  = car.dragRace;
   s.gear      = car.gear - 1;
   s.nWheels   = 4;
-  for (int i = 0; i < 4; i++) s.load[i] = car.load[i];
+  RumbleMapLoads(car, s);
   s.nosEngaged = RumbleUG2NosEngaged(car);
   RumbleMapTyres(car, s);
   // surfaces (ticket 07): the class of each raw id (RumbleSurfaces.h), +0x394 on wheels 0-1 and +0x398 on 2-3 (taken
@@ -198,7 +210,7 @@ inline bool RumbleTelemetryFlushDue(double lastFlush, double now) { return now -
 inline std::string RumbleTelemetryHeader() {
   return "time,frame,device,state,flow,gameFlow,replay,raceStage,dragRace,shiftBonus,gearGrind,"
          "driverType,speed,speed42C,vx,vy,vz,gear,pendingShift,"
-         "rpm,gas,brake,handBrake,load0,load1,load2,load3,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,"
+         "rpm,gas,brake,handBrake,load0,load1,load2,load3,mass,surface0,surface1,surfaceFlag0,surfaceFlag1,nosEngaged,"
          "nosStart,nosLeft,focused,impact,landing,bump,bumpStrength,scrapeSpeed,gearShift,nosEngage,shiftCue"
          ",contacts,hitInput,hitKind,slide"
          ",ground0,ground1,ground2,ground3,slip0,slip1,slip2,slip3,skid0,skid1,skid2,skid3"
@@ -269,17 +281,17 @@ inline std::string RumbleTelemetryLine(const RumbleUG2Sample& s) {
   line += global(s.globals.hasRaceStage, s.globals.raceStage) + ",";
   line += RumbleTelemetryShiftTiming(s);
 
-  // the 23 car columns: blank when the reader faulted
+  // the 24 car columns: blank when the reader faulted
   if (!s.carRead)
-    return line + std::string(22, ',') + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) +
+    return line + std::string(23, ',') + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) +
            RumbleTelemetryTyres(s) + RumbleTelemetryOutput(s);
 
   const RumbleUG2Car& c     = s.car;
   RumbleCarSnapshot   snap  = RumbleMakeCarSnapshot(s.state, c);
   snprintf(buf, sizeof(buf),
-           "%d,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%.1f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d", c.driverType,
+           "%d,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%.1f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.1f,%d,%d,%d,%d", c.driverType,
            snap.speed, c.speed, c.velocity[0], c.velocity[1], c.velocity[2], c.gear, c.pendingShift ? 1 : 0, c.rpm,
-           c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.surface[0], c.surface[1],
+           c.gas, c.brake, c.handBrake, c.load[0], c.load[1], c.load[2], c.load[3], c.mass, c.surface[0], c.surface[1],
            c.surfaceFlag[0], c.surfaceFlag[1]);
   return line + buf + RumbleTelemetryNos(c) + RumbleTelemetryEvents(s) + RumbleTelemetryCollisions(s) +
          RumbleTelemetryTyres(s) + RumbleTelemetryOutput(s);
