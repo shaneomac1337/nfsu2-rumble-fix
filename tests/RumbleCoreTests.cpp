@@ -59,14 +59,14 @@ RumbleLevels Hold(RumbleEffects& fx, const RumbleCarSnapshot& car, double from, 
 
 }  // namespace
 
-TEST_CASE("a hard hit kicks both motors and has died away after the big envelope") {
+TEST_CASE("a hard hit kicks both motors and has died away well before the old 1.2 s heavy tail") {
   RumbleSettings s;
   RumbleEffects  fx;
   RumbleLevels   out = fx.Update(Driving(), Hit(1.0f), 0.0, s);
   CHECK(Share(out.left) == doctest::Approx(1.0).epsilon(0.001));
   CHECK(Share(out.right) == doctest::Approx(1.0).epsilon(0.001));
 
-  out = Hold(fx, Driving(), TICK, 1.3, s);
+  out = Hold(fx, Driving(), TICK, 0.8, s);
   CHECK(out.left == 0);
   CHECK(out.right == 0);
 }
@@ -332,7 +332,7 @@ TEST_CASE("a fading hit cuts to nothing once it passes under the floor, and stay
     if (off) CHECK(out.right == 0);
     if (out.right == 0) off = true;
   }
-  CHECK(off);  // the tail of the small envelope runs to 0.8 s, the floor ends it well before 0.5 s
+  CHECK(off);  // the rattle's tail runs to 0.55 s, the floor ends it well before 0.5 s
 }
 
 TEST_CASE("the floor belongs to the physical motor, also with swap motors") {

@@ -72,6 +72,7 @@
     <ClCompile Include="RumbleNosTests.cpp" />
     <ClCompile Include="RumbleTriggerTests.cpp" />
     <ClCompile Include="RumbleShiftCueTests.cpp" />
+    <ClCompile Include="RumbleImpactTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="doctest.h" />

@@ -174,20 +174,22 @@ inline const RumbleShiftFeel& RumbleGetShiftFeel(int preset) {
   return RumbleShiftFeels[preset];
 }
 
-// envelopes from the console Rumble.cpp (time in seconds, value 0-255)
+// pulse envelopes (time in seconds, value 0-255)
 struct RumbleEnvelopePoint {
   float fTime;
   float fValue;
 };
 
-const RumbleEnvelopePoint SmallRumblePoints[] = {{0.0f, 255.0f}, {0.05f, 200.0f}, {0.07f, 80.0f}, {0.8f, 0.0f}};
-const RumbleEnvelopePoint BigRumblePoints[]   = {{0.0f, 255.0f}, {0.15f, 255.0f}, {0.2f, 120.0f}, {1.2f, 0.0f}};
 // shift timing cues (not from the console code): Perfect = light double tap, Miss = rough buzz
 const RumbleEnvelopePoint PerfectShiftPoints[] = {{0.0f, 255.0f}, {0.07f, 255.0f}, {0.07f, 0.0f}, {0.13f, 0.0f}, {0.13f, 255.0f}, {0.2f, 255.0f}, {0.2f, 0.0f}};
 const RumbleEnvelopePoint MissShiftPoints[]    = {{0.0f, 255.0f}, {0.15f, 180.0f}, {0.15f, 0.0f}};
 // the same cues on the right trigger: Perfect = one crisp tick, Miss = two
 const RumbleEnvelopePoint TriggerPerfectPoints[] = {{0.0f, 255.0f}, {0.03f, 255.0f}, {0.03f, 0.0f}};
 const RumbleEnvelopePoint TriggerMissPoints[]    = {{0.0f, 255.0f}, {0.025f, 255.0f}, {0.025f, 0.0f}, {0.085f, 0.0f}, {0.085f, 255.0f}, {0.11f, 255.0f}, {0.11f, 0.0f}};
+// impact and landing pulse (not from the console code, ADR 0003): a full heavy-motor punch that is over by 0.3 s, so the
+// heavy motor never drags through a mushy fade, and a short light-motor rattle as the tail
+const RumbleEnvelopePoint ImpactPunchPoints[]  = {{0.0f, 255.0f}, {0.12f, 255.0f}, {0.3f, 0.0f}};
+const RumbleEnvelopePoint ImpactRattlePoints[] = {{0.0f, 255.0f}, {0.05f, 200.0f}, {0.12f, 110.0f}, {0.55f, 0.0f}};
 // kerb / bump thump (not from the console code): one sharp knock per wheel, so crossing a kerb gives the natural front-rear double knock
 const RumbleEnvelopePoint BumpPoints[] = {{0.0f, 255.0f}, {0.04f, 255.0f}, {0.12f, 0.0f}};
 
@@ -494,14 +496,14 @@ class RumbleEffects {
   void StartEvents(const RumbleCarSnapshot& car, const RumbleEvents& e, const RumbleShiftFeel& shift) {
     if (e.impact > 0.0f) {
       float strength = RumbleClamp01(e.impact);
-      m.PulseRight.Start(SmallRumblePoints, _countof(SmallRumblePoints), strength);
+      m.PulseRight.Start(ImpactRattlePoints, _countof(ImpactRattlePoints), strength);
       // the heavy motor only kicks in for proper hits
-      if (strength > 0.4f) m.PulseLeft.Start(BigRumblePoints, _countof(BigRumblePoints), strength);
+      if (strength > 0.4f) m.PulseLeft.Start(ImpactPunchPoints, _countof(ImpactPunchPoints), strength);
     }
     if (e.landing > 0.0f) {
       float strength = RumbleClamp01(e.landing);
-      m.LandingRight.Start(SmallRumblePoints, _countof(SmallRumblePoints), strength);
-      if (strength > 0.4f) m.LandingLeft.Start(BigRumblePoints, _countof(BigRumblePoints), strength);
+      m.LandingRight.Start(ImpactRattlePoints, _countof(ImpactRattlePoints), strength);
+      if (strength > 0.4f) m.LandingLeft.Start(ImpactPunchPoints, _countof(ImpactPunchPoints), strength);
     }
     if (e.bump) {
       float strength = 0.35f + 0.65f * RumbleClamp01(e.bumpStrength);
