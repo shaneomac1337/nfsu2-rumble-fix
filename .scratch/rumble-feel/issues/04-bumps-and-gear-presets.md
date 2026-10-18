@@ -9,8 +9,12 @@
 
 **Status:** ready-for-agent
 
-- [ ] Soft bump: heavy = 0, light > 0. Hard bump: heavy > 0
-- [ ] Medium shift: heavy = 0, light > 0, right trigger > 0. Strong shift: heavy > 0. Low shift: both motors 0, right trigger > 0
-- [ ] Medium shift light level clears the light floor (felt on pads without trigger motors)
-- [ ] Ini and README comments updated; keys and defaults unchanged
-- [ ] Old bump-heavy and medium-shift-heavy tests updated, not deleted
+- [x] Soft bump: heavy = 0, light > 0. Hard bump: heavy > 0
+- [x] Medium shift: heavy = 0, light > 0, right trigger > 0. Strong shift: heavy > 0. Low shift: both motors 0, right trigger > 0
+- [x] Medium shift light level clears the light floor (felt on pads without trigger motors)
+- [x] Ini and README comments updated; keys and defaults unchanged
+- [x] Old bump-heavy and medium-shift-heavy tests updated, not deleted
+
+## Comments
+
+- 2026-10-18 (branch `ticket/04-bumps-gears`): bumps always start the light-motor knock; the heavy knock starts only for `bumpStrength > 0.3`. GearShift low = right trigger only, medium = light motor 0.35 + right trigger 0.6 (no heavy); strong and max untouched. Ini and README comments updated (LeftMotorScale scope, preset descriptions); keys and defaults unchanged. Old tests updated: the bump test, the shift-preset tests (Core and CarEffects), "the gear knock is a Car effect" now checks the light motor, and "pulses do not fade" plus the two device routing tests use the strong preset so they still see a heavy knock. Nothing left open.

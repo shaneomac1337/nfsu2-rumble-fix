@@ -241,11 +241,15 @@ TEST_CASE("pulses don't fade") {
   RumbleEffects     fx;
   RumbleCarSnapshot car = Driving();
   car.nosEngaged        = true;
+  s.gearShift           = kShiftStrong;  // a gear knock with a heavy share
   Hold(fx, car, 0.0, 9.0, s);
   RumbleEvents e = {};
   e.gearShift    = true;
+  RumbleEffects fresh;
+  RumbleLevels  knock = fresh.Update(Driving(), e, 0.0, s);
+  REQUIRE(knock.left > 0);
   RumbleLevels out = fx.Update(car, e, 9.0 + TICK, s);
-  CHECK(Share(out.left) == doctest::Approx(0.55).epsilon(0.001));
+  CHECK(out.left == knock.left);
 }
 
 // --- motor floor: a motor is either off or clearly felt ---
@@ -366,15 +370,31 @@ TEST_CASE("a gear shift knocks with the preset's feel and is over quickly") {
   RumbleEvents e = {};
   e.gearShift    = true;
 
-  RumbleSettings s;  // medium
+  RumbleSettings s;  // medium: a crisp light-motor and right-trigger tick, no heavy thud
   RumbleEffects  fx;
   RumbleLevels   out = fx.Update(Driving(), e, 0.0, s);
-  CHECK(Share(out.left) == doctest::Approx(0.55).epsilon(0.001));
-  CHECK(Share(out.right) == doctest::Approx(0.15).epsilon(0.001));
-  CHECK(Share(out.rightTrigger) == doctest::Approx(0.6).epsilon(0.001));
+  CHECK(out.left == 0);
+  CHECK(out.right > 0);
+  CHECK(Share(out.right) >= RUMBLE_MOTOR_FLOOR[1]);  // felt on pads without trigger motors
+  CHECK(out.rightTrigger > 0);
   out = Hold(fx, Driving(), TICK, 0.2, s);
   CHECK(out.left == 0);
+  CHECK(out.right == 0);
   CHECK(out.rightTrigger == 0);
+
+  s.gearShift = kShiftLow;  // the trigger only
+  RumbleEffects low;
+  out = low.Update(Driving(), e, 0.0, s);
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+  CHECK(out.rightTrigger > 0);
+
+  s.gearShift = kShiftStrong;  // keeps the heavy knock
+  RumbleEffects strong;
+  out = strong.Update(Driving(), e, 0.0, s);
+  CHECK(out.left > 0);
+  CHECK(out.right > 0);
+  CHECK(out.rightTrigger > 0);
 
   s.gearShift        = kShiftOff;
   RumbleEffects off;
@@ -436,23 +456,33 @@ TEST_CASE("NOS engaging kicks, then a light-motor sustain while it burns, then n
 
 // --- surface ---
 
-TEST_CASE("a bump knocks once, harder for a harder bump") {
+TEST_CASE("a bump knocks the light motor once, harder for a harder bump, and only a hard one adds the heavy motor") {
   RumbleSettings s;
   RumbleEvents   e = {};
   e.bump           = true;
 
   RumbleEffects soft;
-  RumbleLevels  out = soft.Update(Driving(), e, 0.0, s);
-  CHECK(Share(out.left) == doctest::Approx(0.35 * 0.8).epsilon(0.001));
-  CHECK(Share(out.right) == doctest::Approx(0.35 * 0.5).epsilon(0.001));
-  out = Hold(soft, Driving(), TICK, 0.2, s);
+  RumbleLevels  softKnock = soft.Update(Driving(), e, 0.0, s);
+  CHECK(softKnock.left == 0);
+  CHECK(softKnock.right > 0);
+  RumbleLevels out = Hold(soft, Driving(), TICK, 0.2, s);
   CHECK(out.left == 0);
+  CHECK(out.right == 0);
+
+  e.bumpStrength = 0.2f;  // still a light bump
+  RumbleEffects light;
+  out = light.Update(Driving(), e, 0.0, s);
+  CHECK(out.left == 0);
+  CHECK(out.right > softKnock.right);
 
   e.bumpStrength = 1.0f;
   RumbleEffects hard;
-  out = hard.Update(Driving(), e, 0.0, s);
-  CHECK(Share(out.left) == doctest::Approx(0.8).epsilon(0.001));
-  CHECK(Share(out.right) == doctest::Approx(0.5).epsilon(0.001));
+  RumbleLevels  hardKnock = hard.Update(Driving(), e, 0.0, s);
+  CHECK(hardKnock.left > 0);
+  CHECK(hardKnock.right > softKnock.right);
+  out = Hold(hard, Driving(), TICK, 0.2, s);
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
 }
 
 TEST_CASE("a landing is a Surface effect") {
@@ -622,24 +652,26 @@ TEST_CASE("auto trigger mode uses trigger rumble only with exactly one real Xbox
 
 TEST_CASE("with one Xbox pad the motors and triggers go through the trigger backend") {
   RumbleSettings s;
-  FakeBackend    pad;
+  s.gearShift = kShiftStrong;  // a knock on both motors and the right trigger
+  FakeBackend pad;
   pad.wgiPads = 1;
   RumbleDevice dev(pad);
   dev.Tick(Driving(), Shift(), 0.0, s, 0);
   CHECK(pad.triggerCalls == 1);
-  CHECK(pad.wgi[0] == doctest::Approx(0.55).epsilon(0.01));
-  CHECK(pad.wgi[3] == doctest::Approx(0.6).epsilon(0.01));
+  CHECK(pad.wgi[0] == doctest::Approx(0.9).epsilon(0.01));
+  CHECK(pad.wgi[3] == doctest::Approx(0.9).epsilon(0.01));
   CHECK(pad.left[0] <= 0);  // nothing played over XInput
 }
 
 TEST_CASE("auto trigger mode falls back to plain rumble with more than one pad") {
   RumbleSettings s;
-  FakeBackend    pads;
+  s.gearShift = kShiftStrong;
+  FakeBackend pads;
   pads.wgiPads = 2;
   RumbleDevice dev(pads);
   dev.Tick(Driving(), Shift(), 0.0, s, 0);
   CHECK(pads.triggerCalls == 0);
-  CHECK(Share(pads.left[0]) == doctest::Approx(0.55).epsilon(0.01));
+  CHECK(Share(pads.left[0]) == doctest::Approx(0.9).epsilon(0.01));
 }
 
 TEST_CASE("leaving the trigger backend zeroes it") {

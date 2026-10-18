@@ -119,11 +119,15 @@ TEST_CASE("the GearShift presets knock ever harder from off to max, and every kn
   CHECK(knock[0].rightTrigger == 0);
   for (int i = 1; i < 5; i++) {
     CAPTURE(presets[i]);
-    CHECK(knock[i].left > knock[i - 1].left);
+    CHECK(knock[i].left >= knock[i - 1].left);
     CHECK(knock[i].right >= knock[i - 1].right);
     CHECK(knock[i].rightTrigger > knock[i - 1].rightTrigger);
   }
-  CHECK(knock[4].right > 0);
+  // low and medium leave the heavy motor out; strong and max bring it in, ever harder
+  CHECK(knock[2].left == 0);
+  CHECK(knock[3].left > 0);
+  CHECK(knock[4].left > knock[3].left);
+  CHECK(knock[2].right > 0);
 }
 
 TEST_CASE("the gear knock is a Car effect") {
@@ -133,7 +137,8 @@ TEST_CASE("the gear knock is a Car effect") {
   s.category[kRumbleCar] = 0.5f;
   RumbleEffects fx;
   RumbleLevels  out = fx.Update(Car(), Shift(), 0.0, s);
-  CHECK(Share(out.left) == doctest::Approx(Share(atFull.left) * 0.5).epsilon(0.01));
+  REQUIRE(atFull.right > 0);  // the default (medium) knock is on the light motor
+  CHECK(Share(out.right) == doctest::Approx(Share(atFull.right) * 0.5).epsilon(0.01));
   s.category[kRumbleCar] = 0.0f;
   RumbleEffects off;
   out = off.Update(Car(), Shift(), 0.0, s);
