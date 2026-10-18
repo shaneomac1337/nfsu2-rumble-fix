@@ -97,8 +97,14 @@ const int ROAD        = 1;
 const int DIRT        = 8;
 const int GRAVEL      = 9;
 const int ROUGH_ROAD  = 10;  // taken as kerbs
+const int COBBLESTONE = 11;
+const int STAIRS      = 12;
+const int PUDDLE      = 13;
+const int DEEP_WATER  = 14;
 const int GRASS       = 15;
 const int SIDEWALK    = 16;
+const int WOOD        = 17;
+const int METAL_GRATE = 25;
 
 // the bump events of driving `seconds` at `speed` on the given surfaces, after a second on plain road
 int Bumps(float speed, int front, int rear, double seconds) {
@@ -174,11 +180,15 @@ RumbleUG2Sample Sample(double time, const RumbleUG2Car& car, RumbleGameState sta
   return s;
 }
 
-// the loudest motor value (0-1) each side over a stretch of driving
+// the loudest and quietest motor value (0-1) each side over a stretch of driving
 struct Peak {
   double left = 0.0, right = 0.0;
+  double lowLeft = 1.0, lowRight = 1.0;
   double Max() const { return left > right ? left : right; }
+  bool   SteadyLeft() const { return left - lowLeft < 1e-4; }
 };
+
+bool AtOrAboveFloor(double level, int motor) { return level >= RUMBLE_MOTOR_FLOOR[motor] - 1.0 / 65535.0; }
 
 struct Drive {
   Pad            pad;
@@ -186,21 +196,14 @@ struct Drive {
   RumbleSettings settings;
   double         t = 0.0;
 
-  // every Surface knob all the way up: the faint tarmac baseline is under the motor floors at the defaults
-  Drive& Loud() {
-    settings.intensity                = 2.0f;
-    settings.leftMotorScale           = 2.0f;
-    settings.rightMotorScale          = 2.0f;
-    settings.category[kRumbleSurface] = 2.0f;
-    return *this;
-  }
-
   Peak For(double seconds, const RumbleUG2Car& car, RumbleGameState state = kRumbleDriving) {
     Peak p;
     for (double end = t + seconds; t < end - 1e-9; t += TICK) {
       player.Tick(Sample(t, car, state), true, settings, 0);
       if (pad.left / 65535.0 > p.left) p.left = pad.left / 65535.0;
       if (pad.right / 65535.0 > p.right) p.right = pad.right / 65535.0;
+      if (pad.left / 65535.0 < p.lowLeft) p.lowLeft = pad.left / 65535.0;
+      if (pad.right / 65535.0 < p.lowRight) p.lowRight = pad.right / 65535.0;
     }
     return p;
   }
@@ -215,40 +218,100 @@ TEST_CASE("off-road surfaces play a rougher texture than tarmac, growing with sp
     Peak  tarmac = road.For(1.0, Car(25.0f, 0.0f, ROAD, ROAD));
     Peak  gentle = slow.For(1.0, Car(8.0f, 0.0f, id, id));
     Peak  rough  = fast.For(1.0, Car(25.0f, 0.0f, id, id));
-    CHECK(rough.left > 2.0 * tarmac.left);
+    CHECK(tarmac.left == 0.0);  // the heavy motor rolls off-road only
+    CHECK(rough.left > 0.0);
     CHECK(rough.right > 2.0 * tarmac.right);
     CHECK(rough.Max() > gentle.Max());
   }
 }
 
-TEST_CASE("the tarmac baseline is under the motor floors at the default settings") {
-  Drive d;
-  CHECK(d.For(1.0, Car(20.0f)).Max() == 0.0);
-  CHECK(d.For(1.0, Car(90.0f)).Max() == 0.0);
+TEST_CASE("off-road at speed: a steady heavy roll that grows with speed, the grain on the light motor") {
+  const int offroad[] = {DIRT, GRAVEL, GRASS};
+  for (int id : offroad) {
+    CAPTURE(id);
+    Drive slow, fast;
+    slow.For(0.25, Car(12.0f, 0.0f, id, id));
+    fast.For(0.25, Car(28.0f, 0.0f, id, id));
+    Peak a = slow.For(1.0, Car(12.0f, 0.0f, id, id));
+    Peak b = fast.For(1.0, Car(28.0f, 0.0f, id, id));
+    CHECK(a.lowLeft > 0.0);
+    CHECK(a.SteadyLeft());
+    CHECK(b.SteadyLeft());
+    CHECK(b.left > a.left);
+    CHECK(b.lowRight > 0.0);
+    CHECK(b.right > b.lowRight + 0.02);  // the grain moves the light motor
+  }
+}
+
+TEST_CASE("water: a steady heavy drag") {
+  const int water[] = {PUDDLE, DEEP_WATER};
+  for (int id : water) {
+    CAPTURE(id);
+    Drive d;
+    d.For(0.25, Car(20.0f, 0.0f, id, id));
+    Peak p = d.For(1.0, Car(20.0f, 0.0f, id, id));
+    CHECK(p.lowLeft > 0.0);
+    CHECK(p.SteadyLeft());
+  }
+}
+
+TEST_CASE("rough ground rattles the light motor only") {
+  const int rough[] = {COBBLESTONE, STAIRS, WOOD, METAL_GRATE};
+  for (int id : rough) {
+    CAPTURE(id);
+    Drive slow, fast;
+    Peak  a = slow.For(1.0, Car(8.0f, 0.0f, id, id));
+    Peak  b = fast.For(1.0, Car(28.0f, 0.0f, id, id));
+    CHECK(a.left == 0.0);
+    CHECK(b.left == 0.0);
+    CHECK(b.right > 0.0);
+    CHECK(b.right > a.right);
+  }
+}
+
+TEST_CASE("cruising on tarmac: the heavy motor is still, the light motor plays a faint hiss at or above its floor") {
+  const int roads[] = {ROAD, SIDEWALK};
+  for (int id : roads) {
+    CAPTURE(id);
+    Drive d;
+    d.For(0.5, Car(20.0f, 0.0f, id, id));
+    Peak cruise = d.For(1.0, Car(20.0f, 0.0f, id, id));
+    CHECK(cruise.left == 0.0);
+    CHECK(AtOrAboveFloor(cruise.lowRight, 1));
+    CHECK(cruise.right < 0.15);  // faint: well under a hit
+  }
 }
 
 TEST_CASE("the baseline is there whenever the car moves, in races and the countdown, and not in menus") {
   Drive d;
-  d.Loud();
-  CHECK(d.For(0.5, Car(20.0f)).Max() > 0.0);
-  CHECK(d.For(0.5, Car(20.0f), kRumbleCountdown).Max() > 0.0);
+  CHECK(d.For(0.5, Car(20.0f)).right > 0.0);
+  CHECK(d.For(0.5, Car(20.0f), kRumbleCountdown).right > 0.0);
   d.For(0.1, Car(20.0f), kRumbleMenus);
   CHECK(d.pad.left == 0);
   CHECK(d.pad.right == 0);
 }
 
-TEST_CASE("a stopped car has no road to feel: the baseline fades out to nothing at a standstill") {
-  Drive stopped, countdown, crawl, rolling;
-  stopped.Loud();
-  countdown.Loud();
-  crawl.Loud();
-  rolling.Loud();
+TEST_CASE("a stopped car has no road to feel: both motors are still at a standstill") {
+  Drive stopped, countdown;
   CHECK(stopped.For(1.0, Car(0.0f)).Max() == 0.0);
   CHECK(countdown.For(1.0, Car(0.0f), kRumbleCountdown).Max() == 0.0);
-  double atCrawl   = crawl.For(1.0, Car(2.5f)).Max();
-  double atRolling = rolling.For(1.0, Car(6.0f)).Max();
-  CHECK(atCrawl > 0.0);
-  CHECK(atRolling > atCrawl);
+}
+
+TEST_CASE("slowing to a stop fades the baseline to nothing, and it stays off") {
+  Drive d;
+  REQUIRE(d.For(0.5, Car(20.0f)).right > 0.0);
+  bool off = false;
+  for (int step = 40; step >= 0; step--) {  // 20 m/s to a stop over 2 s
+    float speed = step * 0.5f;
+    CAPTURE(speed);
+    Peak p = d.For(0.05, Car(speed));
+    CHECK(p.left == 0.0);
+    CHECK((p.right == 0.0 || AtOrAboveFloor(p.lowRight, 1)));
+    if (off) CHECK(p.right == 0.0);
+    if (p.right == 0.0) off = true;
+  }
+  CHECK(off);
+  CHECK(d.For(1.0, Car(0.0f)).Max() == 0.0);
 }
 
 TEST_CASE("off-road surfaces are silent at a standstill too") {
