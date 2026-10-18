@@ -82,13 +82,13 @@ enum RumbleGameState {
   kRumbleReplay,
   kRumbleIntro,      // pre-race fly-by and intro, before the countdown: silent, as on the GC
   kRumbleAutopilot,  // the AI drives the player's car (driver type 2, after the finish line?): silent
-  kRumbleCountdown,  // pre-race countdown: engine and baseline only
+  kRumbleCountdown,  // pre-race countdown: the engine and the road roll only
   kRumbleDriving,    // races and free roam
 };
 
 // the player drives: every effect and every detected event
 inline bool RumbleIsLive(RumbleGameState state) { return state == kRumbleDriving; }
-// anything plays at all: driving, and the engine and baseline of the countdown
+// anything plays at all: driving, and the engine and road roll of the countdown
 inline bool RumbleIsAudible(RumbleGameState state) { return state == kRumbleDriving || state == kRumbleCountdown; }
 
 // Car snapshot: what the game layer read from the player's car this tick. Zero-initialise and fill what is known.
@@ -153,7 +153,7 @@ const float RUMBLE_FATIGUE_RESET = 2.5f;
 // motor floor: below it a motor barely spins, so the mixer plays 0 instead. Heavy (left) motor, light (right) motor,
 // as fractions of full, from the calibration tool (ticket 01): on the maintainer's pad both motors make sound from 2 %,
 // the heavy one is a clear rumble from 10 %, and the light one shimmers below about 20 %, which is the faint hiss the
-// Baseline wants, so its floor stays at 8 %. The triggers have no floor.
+// engine shimmer wants, so its floor stays at 8 %. The triggers have no floor.
 const float RUMBLE_MOTOR_FLOOR[2] = {0.10f, 0.08f};
 
 // heavy motor, light motor, right impulse trigger, length in seconds
@@ -282,6 +282,17 @@ const float RUMBLE_ENGINE_TOP       = 0.22f;  // light motor at RUMBLE_ENGINE_HI
 // stopped car is silent. The user asked for it after the first retune (2026-10-18), and for silence when still.
 const float RUMBLE_ENGINE_SHIMMER = 0.09f;  // light motor
 const float RUMBLE_STOPPED_SPEED  = 1.0f;   // m/s; slower than this the car is stopped: no shimmer, no redline hint
+// throttle feel: on the gas the shimmer grows with the pedal (and a little with the revs), light motor only, well under
+// the gear knock; lifting drops it back to the shimmer quickly enough to feel like relief, smoothly enough not to click.
+// The right trigger adds a faint throttle buzz through the pedal coupling, under wheelspin, slides and the shift knock.
+// The user asked for it (2026-10-18): "when I press the gas there should be some vibration ... some relief when I
+// release the gas".
+const float RUMBLE_THROTTLE_GATE    = 0.1f;   // gas pedal below this is off the gas
+const float RUMBLE_THROTTLE_TOP     = 0.20f;  // light motor at full gas and full revs
+const float RUMBLE_THROTTLE_REVS    = 0.25f;  // share of the growth that follows the revs; the rest follows the pedal
+const float RUMBLE_THROTTLE_ATTACK  = 0.10f;  // s for the feel to swell from nothing to full gas
+const float RUMBLE_THROTTLE_RELEASE = 0.12f;  // s for it to fall from full gas back to the shimmer
+const float RUMBLE_THROTTLE_TRIGGER = 0.08f;  // right trigger at full gas, before the pedal coupling
 // redline hint (ADR 0003): near the top of the revs the engine grows above the shimmer, light motor only, towards the
 // top so it says "shift now"; silent in drag races, where the shift-timing cue is the signal, and in a stopped car
 // (revving at the lights, a burnout), where there is nothing to shift for
@@ -503,8 +514,8 @@ class RumbleEffects {
     // the road roll also plays in the countdown, but it fades out at a standstill, so on the grid it is silent
     MixSurfaces(car, dt);
 
-    // the countdown plays only these: the engine and the baseline (spec, game-state rules)
-    MixEngine(car);
+    // the countdown plays only these: the road roll above and the engine (spec, game-state rules)
+    MixEngine(car, dt);
 
     m.Mixer.Resolve(out.left, out.right);
     float leftTrigger = 0.0f, rightTrigger = 0.0f;
@@ -579,24 +590,40 @@ class RumbleEffects {
     m.Mixer.AddTexture(kRumbleSurface, m.RoadTexture, roadLeft * scale, roadRight * scale);
   }
 
-  // engine: Car textures on the light motor only. Driving, in a moving car, the shimmer plays while the engine turns
-  // and the redline hint near the top of the revs, whichever is stronger; a stopped car is silent; each has its own fatigue, so a long cruise
+  // engine: Car textures on the light motor only. Driving, in a moving car, the shimmer plays while the engine turns,
+  // growing with the gas pedal (the throttle feel), and the redline hint near the top of the revs, whichever is stronger; a stopped car is silent; each has its own fatigue, so a long cruise
   // doesn't wear down the hint. In the countdown it is the engine running on the grid. Off when the engine isn't
   // turning or the range is unknown.
-  void MixEngine(const RumbleCarSnapshot& car) {
-    float light = 0.0f, shimmer = 0.0f;
+  void MixEngine(const RumbleCarSnapshot& car, float dt) {
+    // the pedal, smoothed: swells in over RUMBLE_THROTTLE_ATTACK, falls back over RUMBLE_THROTTLE_RELEASE
+    bool  moving = car.state == kRumbleDriving && car.speed >= RUMBLE_STOPPED_SPEED;
+    float target = moving && car.gas >= RUMBLE_THROTTLE_GATE ? RumbleClamp01(car.gas) : 0.0f;
+    if (target > m.fThrottleFeel) {
+      m.fThrottleFeel += dt / RUMBLE_THROTTLE_ATTACK;
+      if (m.fThrottleFeel > target) m.fThrottleFeel = target;
+    } else {
+      m.fThrottleFeel -= dt / RUMBLE_THROTTLE_RELEASE;
+      if (m.fThrottleFeel < target) m.fThrottleFeel = target;
+    }
+
+    float light = 0.0f, shimmer = 0.0f, throttle = 0.0f;
     if (car.rpm > 0.0f && car.maxRpm > 0.0f) {
       float share = car.rpm / car.maxRpm;
       if (car.state == kRumbleCountdown) {
         light = RumbleLerpRange(share, RUMBLE_ENGINE_LOW_REVS, RUMBLE_ENGINE_HIGH_REVS, RUMBLE_ENGINE_IDLE, RUMBLE_ENGINE_TOP);
       } else if (car.speed >= RUMBLE_STOPPED_SPEED) {
         shimmer = RUMBLE_ENGINE_SHIMMER;
+        if (m.fThrottleFeel > 0.0f) {
+          float pull = m.fThrottleFeel * (1.0f - RUMBLE_THROTTLE_REVS + RUMBLE_THROTTLE_REVS * RumbleClamp01(share));
+          throttle   = RUMBLE_ENGINE_SHIMMER + (RUMBLE_THROTTLE_TOP - RUMBLE_ENGINE_SHIMMER) * pull;
+        }
         if (!car.dragRace && share >= RUMBLE_REDLINE_REVS)
           light = RumbleLerpRange(share, RUMBLE_REDLINE_REVS, 1.0f, RUMBLE_REDLINE_LOW, RUMBLE_REDLINE_TOP);
       }
     }
     m.Mixer.AddTexture(kRumbleCar, m.EngineTexture, 0.0f, light);
     m.Mixer.AddTexture(kRumbleCar, m.ShimmerTexture, 0.0f, shimmer);
+    m.Mixer.AddTexture(kRumbleCar, m.ThrottleTexture, 0.0f, throttle);
   }
 
   // lockup, wheelspin and slides; adds their textures to the mixer
@@ -695,17 +722,21 @@ class RumbleEffects {
     float spin     = spinLevel > 0.0f ? (0.15f + 0.35f * spinLevel) * (1.0f + 0.2f * sinf(6.2831853f * m.fSpinPhase)) * throttle : 0.0f;
     float slide    = slideLevel > 0.0f ? (0.1f + 0.2f * slideLevel) * throttle : 0.0f;  // power-on slides only
     float nos      = car.nosEngaged ? 0.12f * throttle : 0.0f;
+    bool  moving   = car.speed >= RUMBLE_STOPPED_SPEED;
+    float buzz     = moving && !countdown ? RUMBLE_THROTTLE_TRIGGER * throttle : 0.0f;  // throttle feel
 
     float right = TriggerTexture(m.TriggerSpinTexture, spin, dt) * tyres;
     float v     = TriggerTexture(m.TriggerSlideTexture, slide, dt) * tyres;
     if (v > right) right = v;
     v = TriggerTexture(m.TriggerNOSTexture, nos, dt) * carScale;
     if (v > right) right = v;
+    v = TriggerTexture(m.TriggerThrottleTexture, buzz, dt) * carScale;
+    if (v > right) right = v;
     v = m.ShiftTick.GetValue() * shift.fTrigger * carScale;
     if (v > right) right = v;
     v = m.TriggerCue.GetValue() * carScale;
     if (v > right) right = v;
-    rightTrigger = countdown ? 0.0f : right;  // nothing on the triggers in the countdown: engine and baseline only
+    rightTrigger = countdown ? 0.0f : right;  // nothing on the triggers in the countdown: engine and road roll only
 
     leftTrigger *= settings.triggerIntensity;
     rightTrigger *= settings.triggerIntensity;
@@ -741,6 +772,8 @@ class RumbleEffects {
     RumbleTextureState NOSTexture;
     RumbleTextureState EngineTexture;
     RumbleTextureState ShimmerTexture;
+    RumbleTextureState ThrottleTexture;
+    float              fThrottleFeel;  // 0-1, the gas pedal smoothed for the throttle feel
     float              fLockupLevel;  // 0-1, this tick
     float              fSpinLevel;
     float              fSlideLevel;
@@ -750,6 +783,7 @@ class RumbleEffects {
     RumbleTextureState TriggerSpinTexture;
     RumbleTextureState TriggerSlideTexture;
     RumbleTextureState TriggerNOSTexture;
+    RumbleTextureState TriggerThrottleTexture;
   } m;
 };
 

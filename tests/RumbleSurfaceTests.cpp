@@ -1,5 +1,5 @@
 // Host-side tests for the surface effects (ticket 07): bumps and landings from wheel-load spikes, kerbs, off-road
-// textures and the baseline. Detectors are driven through RumbleDetectEvents, the textures through RumblePlayer.
+// textures, and smooth road playing no road texture of its own. Detectors are driven through RumbleDetectEvents, the textures through RumblePlayer.
 // UG2 addresses and offsets: troikoss/nfsu2-re @ 1087484 (MIT), https://github.com/troikoss/nfsu2-re
 #include "doctest.h"
 
@@ -154,9 +154,16 @@ TEST_CASE("surface 16 (SIDEWALK) is plain road: crossing to and from it never kn
   CHECK(knock == 0);
 }
 
-// --- textures and the baseline, through the whole player ---
+// --- textures, through the whole player ---
 
 namespace {
+
+// the same car with its engine running, off the gas: on smooth road the engine shimmer is its only steady feel
+RumbleUG2Car Running(RumbleUG2Car car) {
+  car.rpm    = 3000.0f;
+  car.maxRpm = 8000.0f;
+  return car;
+}
 
 struct Pad : RumbleBackend {
   int  left = 0, right = 0;
@@ -297,26 +304,40 @@ TEST_CASE("rough ground rattles the light motor only") {
   }
 }
 
-TEST_CASE("cruising on tarmac: the heavy motor is still, the light motor plays a faint hiss at or above its floor") {
+TEST_CASE("cruising on smooth road with the engine off plays no road texture at all") {
+  const int roads[] = {ROAD, SIDEWALK};
+  const float speeds[] = {5.0f, 20.0f, 60.0f};
+  for (int id : roads) {
+    for (float speed : speeds) {
+      CAPTURE(id);
+      CAPTURE(speed);
+      Drive d;
+      d.For(0.5, Car(speed, 0.0f, id, id));
+      CHECK(d.For(1.0, Car(speed, 0.0f, id, id)).Max() == 0.0);
+    }
+  }
+}
+
+TEST_CASE("cruising on tarmac with the engine running, off the gas: the heavy motor is still, the light motor plays only the faint engine shimmer") {
   const int roads[] = {ROAD, SIDEWALK};
   for (int id : roads) {
     CAPTURE(id);
     Drive d;
-    d.For(0.5, Car(20.0f, 0.0f, id, id));
-    Peak cruise = d.For(1.0, Car(20.0f, 0.0f, id, id));
+    d.For(0.5, Running(Car(20.0f, 0.0f, id, id)));
+    Peak cruise = d.For(1.0, Running(Car(20.0f, 0.0f, id, id)));
     CHECK(cruise.left == 0.0);
     CHECK(cruise.lowRight > 0.0);  // never drops out: every tick at or above the floor
     CHECK(cruise.right < 0.15);  // faint: well under a hit
   }
 }
 
-TEST_CASE("cruising on tarmac past the fatigue fade: the light hiss stays, and still cuts cleanly when slowing to a stop") {
+TEST_CASE("cruising on tarmac past the fatigue fade: the shimmer stays, and still cuts cleanly when slowing to a stop") {
   const int roads[] = {ROAD, SIDEWALK};
   for (int id : roads) {
     CAPTURE(id);
     Drive d;
-    d.For(11.0, Car(20.0f, 0.0f, id, id));  // well past the fatigue window
-    Peak cruise = d.For(1.0, Car(20.0f, 0.0f, id, id));
+    d.For(11.0, Running(Car(20.0f, 0.0f, id, id)));  // well past the fatigue window
+    Peak cruise = d.For(1.0, Running(Car(20.0f, 0.0f, id, id)));
     CHECK(cruise.left == 0.0);
     CHECK(cruise.lowRight > 0.0);
 
@@ -324,7 +345,7 @@ TEST_CASE("cruising on tarmac past the fatigue fade: the light hiss stays, and s
     for (int step = 120; step >= 0; step--) {  // 20 m/s to a stop over 2 s, tick by tick
       float speed = step * (20.0f / 120.0f);
       CAPTURE(speed);
-      d.For(TICK, Car(speed, 0.0f, id, id));
+      d.For(TICK, Running(Car(speed, 0.0f, id, id)));
       CHECK(d.pad.left == 0);
       CHECK(RumbleOffOrAboveFloor(d.pad.right, 1));
       if (off) CHECK(d.pad.right == 0);
@@ -334,11 +355,10 @@ TEST_CASE("cruising on tarmac past the fatigue fade: the light hiss stays, and s
   }
 }
 
-TEST_CASE("the baseline is there whenever the car moves, in races and the countdown, and not in menus") {
+TEST_CASE("the shimmer is there whenever the car moves with the engine running, and not in menus") {
   Drive d;
-  CHECK(d.For(0.5, Car(20.0f)).right > 0.0);
-  CHECK(d.For(0.5, Car(20.0f), kRumbleCountdown).right > 0.0);
-  d.For(0.1, Car(20.0f), kRumbleMenus);
+  CHECK(d.For(0.5, Running(Car(20.0f))).right > 0.0);
+  d.For(0.1, Running(Car(20.0f)), kRumbleMenus);
   CHECK(d.pad.left == 0);
   CHECK(d.pad.right == 0);
 }
@@ -349,21 +369,21 @@ TEST_CASE("a stopped car has no road to feel: both motors are still at a standst
   CHECK(countdown.For(1.0, Car(0.0f), kRumbleCountdown).Max() == 0.0);
 }
 
-TEST_CASE("slowing to a stop fades the baseline to nothing, and it stays off") {
+TEST_CASE("slowing to a stop on tarmac takes the light motor to nothing, and it stays off") {
   Drive d;
-  REQUIRE(d.For(0.5, Car(20.0f)).right > 0.0);
+  REQUIRE(d.For(0.5, Running(Car(20.0f))).right > 0.0);
   bool off = false;
   for (int step = 40; step >= 0; step--) {  // 20 m/s to a stop over 2 s
     float speed = step * 0.5f;
     CAPTURE(speed);
-    Peak p = d.For(0.05, Car(speed));
+    Peak p = d.For(0.05, Running(Car(speed)));
     CHECK(p.left == 0.0);
     CHECK((p.right == 0.0 || (p.lowRight > 0.0 && RumbleOffOrAboveFloor((int)(p.lowRight * 65535.0 + 0.5), 1))));
     if (off) CHECK(p.right == 0.0);
     if (p.right == 0.0) off = true;
   }
   CHECK(off);
-  CHECK(d.For(1.0, Car(0.0f)).Max() == 0.0);
+  CHECK(d.For(1.0, Running(Car(0.0f))).Max() == 0.0);
 }
 
 TEST_CASE("off-road surfaces are silent at a standstill too") {
@@ -371,34 +391,35 @@ TEST_CASE("off-road surfaces are silent at a standstill too") {
   CHECK(d.For(1.0, Car(0.0f, 0.0f, GRASS, GRASS)).Max() == 0.0);
 }
 
-TEST_CASE("the pre-race intro (fly-by, pre-race) and the autopilot play nothing, not even the baseline") {
+TEST_CASE("the pre-race intro (fly-by, pre-race) and the autopilot play nothing, not even the shimmer") {
   Drive intro, autopilot;
-  CHECK(intro.For(0.5, Car(20.0f), kRumbleIntro).Max() == 0.0);
-  CHECK(autopilot.For(0.5, Car(20.0f), kRumbleAutopilot).Max() == 0.0);
+  CHECK(intro.For(0.5, Running(Car(20.0f)), kRumbleIntro).Max() == 0.0);
+  CHECK(autopilot.For(0.5, Running(Car(20.0f)), kRumbleAutopilot).Max() == 0.0);
 }
 
-TEST_CASE("the baseline is never louder than any event") {
+TEST_CASE("cruising flat out on tarmac off the gas is never louder than any event") {
   Drive base;
-  double baseline = base.For(1.0, Car(90.0f)).Max();  // flat out on tarmac
+  double shimmer = base.For(1.0, Running(Car(90.0f))).Max();  // flat out on tarmac
+  REQUIRE(shimmer > 0.0);
 
   // the faintest knock: a load spike just over the threshold
   Drive bump;
   bump.settings.category[kRumbleImpacts] = 0.0f;
   bump.For(0.5, Car(0.0f, 0.0f, 0, 0));
   double knock = bump.For(TICK, Car(0.0f, 0.06f, 0, 0)).Max();
-  CHECK(knock > baseline);
+  CHECK(knock > shimmer);
 
   // the faintest hit: a speed drop just over 4 m/s
   Drive hit;
   hit.For(0.5, Car(20.0f, 0.0f, 0, 0));
   double impact = hit.For(TICK, Car(15.9f, 0.0f, 0, 0)).Max();
-  CHECK(impact > baseline);
+  CHECK(impact > shimmer);
 
   // the faintest kerb knock, at a crawl
   Drive kerb;
   kerb.For(0.5, Car(3.5f, 0.0f, 0, 0));
   double strip = kerb.For(TICK, Car(3.5f, 0.0f, ROUGH_ROAD, 0)).Max();
-  CHECK(strip > baseline);
+  CHECK(strip > shimmer);
 }
 
 TEST_CASE("an impact ducks the off-road texture") {
