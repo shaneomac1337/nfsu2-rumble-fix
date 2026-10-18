@@ -140,6 +140,7 @@ inline RumbleCarSnapshot RumbleMakeCarSnapshot(RumbleGameState state, const Rumb
   s.handBrake = car.handBrake;
   s.rpm       = car.rpm;
   s.maxRpm    = car.maxRpm;
+  s.dragRace  = car.dragRace;
   s.gear      = car.gear - 1;
   s.nWheels   = 4;
   for (int i = 0; i < 4; i++) s.load[i] = car.load[i];

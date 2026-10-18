@@ -167,7 +167,7 @@ TEST_CASE("the countdown plays no gear knock, NOS or shift-timing cue, on the mo
   CHECK(out.rightTrigger == 0);
 }
 
-// --- engine texture ---
+// --- engine: the redline hint while driving, the idle hum in the countdown ---
 
 namespace {
 
@@ -178,7 +178,7 @@ RumbleCarSnapshot Revving(float rpm, RumbleGameState state = kRumbleDriving) {
   return car;
 }
 
-// Intensity and both motor scales turned all the way up, so the faint engine texture clears the motor floors
+// Intensity and both motor scales turned all the way up, so anything the engine plays clears the motor floors
 RumbleSettings Loud() {
   RumbleSettings s;
   s.intensity       = 2.0f;
@@ -189,67 +189,61 @@ RumbleSettings Loud() {
 
 }  // namespace
 
-TEST_CASE("the engine is a faint texture, under both motor floors at the default settings") {
-  RumbleSettings s;
-  RumbleEffects  idle, high;
-  RumbleLevels   atIdle = idle.Update(Revving(850.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels   atHigh = high.Update(Revving(7800.0f), RumbleEvents(), 0.0, s);
+TEST_CASE("driving at idle and mid revs the engine is silent, even turned all the way up") {
+  RumbleSettings s = Loud();
+  RumbleEffects  idle, mid;
+  RumbleLevels   atIdle = idle.Update(Revving(1000.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   atMid  = mid.Update(Revving(5200.0f), RumbleEvents(), 0.0, s);
   CHECK(atIdle.left == 0);
   CHECK(atIdle.right == 0);
-  CHECK(atHigh.left == 0);
-  CHECK(atHigh.right == 0);
+  CHECK(atMid.left == 0);
+  CHECK(atMid.right == 0);
 }
 
-TEST_CASE("the engine grows with RPM") {
-  RumbleSettings s = Loud();
-  RumbleEffects  idle, mid, high;
-  RumbleLevels   atIdle = idle.Update(Revving(1000.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels   atMid  = mid.Update(Revving(4800.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels   atHigh = high.Update(Revving(7800.0f), RumbleEvents(), 0.0, s);
-  CHECK(atIdle.left == 0);  // the idle hum stays under the floors even turned up
-  CHECK(atIdle.right == 0);
-  CHECK(atMid.left > 0);
-  CHECK(atHigh.left > atMid.left);
-  CHECK(atHigh.right > atMid.right);
-  // faint even turned up: under the max gear knock
-  CHECK(Share(atHigh.left) < 0.5);
-  CHECK(Share(atHigh.right) < 0.5);
-}
-
-TEST_CASE("the engine follows RPM from tick to tick") {
-  RumbleSettings s = Loud();
+TEST_CASE("near the top of the revs the redline hint buzzes the light motor only, at the default settings") {
+  RumbleSettings s;
   RumbleEffects  fx;
-  RumbleLevels   low  = fx.Update(Revving(5000.0f), RumbleEvents(), 0.0, s);
-  RumbleLevels   high = fx.Update(Revving(7000.0f), RumbleEvents(), TICK, s);
-  RumbleLevels   back = fx.Update(Revving(5000.0f), RumbleEvents(), 2 * TICK, s);
-  REQUIRE(low.left > 0);
-  CHECK(high.left > low.left);
-  CHECK(back.left == low.left);
+  RumbleLevels   out = fx.Update(Revving(7400.0f), RumbleEvents(), 0.0, s);
+  CHECK(out.left == 0);
+  CHECK(out.right > 0);
 }
 
-TEST_CASE("the engine is scaled by the Car setting") {
-  RumbleSettings s = Loud();
-  RumbleEffects  full;
-  RumbleLevels   atFull = full.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
-  s.category[kRumbleCar] = 2.0f;
-  RumbleEffects twice;
-  RumbleLevels  atTwice = twice.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
-  REQUIRE(atFull.left > 0);
-  CHECK(Share(atTwice.left) == doctest::Approx(Share(atFull.left) * 2.0).epsilon(0.01));
+TEST_CASE("the redline hint grows towards the top of the revs and follows them from tick to tick") {
+  RumbleSettings s;
+  RumbleEffects  fx;
+  RumbleLevels   low  = fx.Update(Revving(7000.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   high = fx.Update(Revving(7900.0f), RumbleEvents(), TICK, s);
+  RumbleLevels   mid  = fx.Update(Revving(5000.0f), RumbleEvents(), 2 * TICK, s);
+  REQUIRE(low.right > 0);
+  CHECK(high.right > low.right);
+  CHECK(high.left == 0);
+  CHECK(mid.right == 0);
+}
+
+TEST_CASE("no redline hint in a drag race, even turned all the way up") {
+  RumbleCarSnapshot car = Revving(7900.0f);
+  car.dragRace          = true;
+  RumbleEffects fx;
+  RumbleLevels  out = fx.Update(car, RumbleEvents(), 0.0, Loud());
+  CHECK(out.left == 0);
+  CHECK(out.right == 0);
+}
+
+TEST_CASE("the redline hint is scaled by the Car setting") {
+  RumbleSettings s;
   s.category[kRumbleCar] = 0.0f;
-  RumbleEffects off;
-  RumbleLevels  atOff = off.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
-  CHECK(atOff.left == 0);
-  CHECK(atOff.right == 0);
+  RumbleEffects fx;
+  RumbleLevels  out = fx.Update(Revving(7900.0f), RumbleEvents(), 0.0, s);
+  CHECK(out.right == 0);
 }
 
 TEST_CASE("no engine without a running engine or a known rev range") {
   RumbleSettings s = Loud();
   RumbleEffects  stalled;
-  RumbleLevels   out = stalled.Update(Revving(0.0f), RumbleEvents(), 0.0, s);
+  RumbleLevels   out = stalled.Update(Revving(0.0f, kRumbleCountdown), RumbleEvents(), 0.0, s);
   CHECK(out.left == 0);
   CHECK(out.right == 0);
-  RumbleCarSnapshot unknown = Revving(5000.0f);
+  RumbleCarSnapshot unknown = Revving(7900.0f);
   unknown.maxRpm            = 0.0f;
   RumbleEffects fx;
   out = fx.Update(unknown, RumbleEvents(), 0.0, s);
@@ -257,16 +251,34 @@ TEST_CASE("no engine without a running engine or a known rev range") {
   CHECK(out.right == 0);
 }
 
-TEST_CASE("the countdown plays the engine, revving included, but nothing else of the car") {
-  RumbleSettings    s = Loud();
-  RumbleEffects     driving, countdown;
-  RumbleLevels      drive = driving.Update(Revving(6000.0f), RumbleEvents(), 0.0, s);
-  RumbleCarSnapshot car   = Revving(6000.0f, kRumbleCountdown);
-  car.nosEngaged          = true;
-  RumbleLevels rev        = countdown.Update(car, Shift(), 0.0, s);
-  CHECK(rev.left > 0);
-  CHECK(rev.left == drive.left);
-  CHECK(rev.right == drive.right);
+TEST_CASE("the countdown plays the idle hum at the default settings, drag races included") {
+  RumbleSettings    s;
+  RumbleEffects     grid, drag;
+  RumbleCarSnapshot car = Revving(1000.0f, kRumbleCountdown);
+  RumbleLevels      hum = grid.Update(car, RumbleEvents(), 0.0, s);
+  CHECK((hum.left > 0 || hum.right > 0));
+  car.dragRace         = true;
+  RumbleLevels dragHum = drag.Update(car, RumbleEvents(), 0.0, s);
+  CHECK(dragHum.left == hum.left);
+  CHECK(dragHum.right == hum.right);
+}
+
+TEST_CASE("the countdown hum lasts the whole countdown, through the fatigue fade") {
+  RumbleSettings s;
+  RumbleEffects  fx;
+  RumbleLevels   end = Hold(fx, Revving(1000.0f, kRumbleCountdown), 0.0, 12.0, s);
+  CHECK(end.right > 0);
+}
+
+TEST_CASE("the countdown hum grows when revving, but nothing else of the car plays") {
+  RumbleSettings    s;
+  RumbleEffects     idle, revving;
+  RumbleLevels      hum = idle.Update(Revving(1000.0f, kRumbleCountdown), RumbleEvents(), 0.0, s);
+  RumbleCarSnapshot car = Revving(6000.0f, kRumbleCountdown);
+  car.nosEngaged        = true;
+  RumbleLevels rev      = revving.Update(car, Shift(), 0.0, s);
+  CHECK(rev.left + rev.right > hum.left + hum.right);
+  CHECK(rev.leftTrigger == 0);
   CHECK(rev.rightTrigger == 0);
 }
 
@@ -277,4 +289,11 @@ TEST_CASE("the snapshot carries the gauge's full-scale RPM") {
   RumbleCarSnapshot s = RumbleMakeCarSnapshot(kRumbleDriving, car);
   CHECK(s.rpm == doctest::Approx(4000.0f));
   CHECK(s.maxRpm == doctest::Approx(8500.0f));
+}
+
+TEST_CASE("the snapshot carries the game's drag-race flag") {
+  RumbleUG2Car car = {};
+  CHECK_FALSE(RumbleMakeCarSnapshot(kRumbleDriving, car).dragRace);
+  car.dragRace = true;
+  CHECK(RumbleMakeCarSnapshot(kRumbleDriving, car).dragRace);
 }
