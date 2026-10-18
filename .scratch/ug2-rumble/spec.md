@@ -161,3 +161,5 @@ The ini is the only switch (ADR 0001). The game's pause-menu Feedback option is 
 - Branches: `feature/ug2-rumble-telemetry`, `feature/ug2-rumble-effects`, `feature/ug2-impulse-triggers`. Commit prefix `[UG2] rumble: …`.
 
 ## Comments
+
+- 2026-10-17 (implement-spec): All 14 tickets implemented on `feature/ug2-rumble` and code-reviewed. 05 and 14 resolved; the rest are `ready-for-human` pending in-game verification. Commit history and branch names deviate from Further Notes (single integration branch `feature/ug2-rumble`; some merge commits lack the `[UG2] rumble:` prefix).
