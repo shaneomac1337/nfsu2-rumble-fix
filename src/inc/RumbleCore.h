@@ -108,6 +108,7 @@ struct RumbleCarSnapshot {
   float           skid[RUMBLE_MAX_WHEELS];     // m/s, lateral
   int             surface[RUMBLE_MAX_WHEELS];  // index into the surface table (RumbleEffects::SetSurfaceTable), -1 none
   float           maxRpm;  // full scale of the rev range (the rev gauge's top); 0 = unknown, no engine texture
+  bool            dragRace;  // a drag race: no redline hint, the shift-timing cue is the shift signal there
 };
 
 enum RumbleShiftCue {
@@ -257,12 +258,19 @@ const float RUMBLE_SPIN_MIN_SLIP      = 3.0f;  // m/s of wheelspin
 const float RUMBLE_SPIN_FULL_SLIP     = 20.0f;
 const float RUMBLE_SLIDE_MIN_SKID     = 2.0f;  // m/s of lateral tyre speed
 const float RUMBLE_SLIDE_FULL_SKID    = 20.0f;
-// engine texture (not in MW; the GC EngineRev takes rpm / redline over 0.3-0.9): faint at idle, a little more near the
-// top of the rev range, always well under the gear knock
-const float RUMBLE_ENGINE_LOW_REVS  = 0.3f;  // share of the rev range where the engine starts to grow
+// countdown idle hum (not in MW; the GC EngineRev takes rpm / redline over 0.3-0.9): light motor only, clear of its
+// floor at idle even once the fatigue fade has run, growing when the player revs on the grid, always well under the
+// gear knock. The heavy motor sits it out: a hum strong enough to clear the heavy floor would be a wobble, not a hum
+// (ADR 0003).
+const float RUMBLE_ENGINE_LOW_REVS  = 0.3f;  // share of the rev range where the hum starts to grow
 const float RUMBLE_ENGINE_HIGH_REVS = 0.9f;  // and where it is at its strongest
-const float RUMBLE_ENGINE_IDLE[2]   = {0.015f, 0.01f};  // heavy, light motor at idle: a faint hum
-const float RUMBLE_ENGINE_TOP[2]    = {0.10f, 0.07f};  // at RUMBLE_ENGINE_HIGH_REVS and above
+const float RUMBLE_ENGINE_IDLE[2]   = {0.0f, 0.14f};  // heavy, light motor at idle
+const float RUMBLE_ENGINE_TOP[2]    = {0.0f, 0.22f};  // at RUMBLE_ENGINE_HIGH_REVS and above
+// redline hint (ADR 0003): while driving the engine plays only near the top of the revs, light motor only, growing
+// towards the top so it says "shift now"; silent in drag races, where the shift-timing cue is the signal
+const float RUMBLE_REDLINE_REVS = 0.85f;  // share of the rev range where the hint starts
+const float RUMBLE_REDLINE_LOW  = 0.12f;  // light motor at RUMBLE_REDLINE_REVS, clear of its floor
+const float RUMBLE_REDLINE_TOP  = 0.25f;  // light motor at the top of the range
 
 inline float RumbleClamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 
@@ -540,14 +548,20 @@ class RumbleEffects {
     m.Mixer.AddTexture(kRumbleSurface, m.RoadTexture, roadLeft * scale, roadRight * scale);
   }
 
-  // engine: a Car texture whose level follows the share of the rev range; off when the engine isn't turning or the
-  // range is unknown
+  // engine: a Car texture. Driving, it is only the redline hint, on the light motor from RUMBLE_REDLINE_REVS up; in
+  // the countdown it is the idle hum. Off when the engine isn't turning or the range is unknown.
   void MixEngine(const RumbleCarSnapshot& car) {
     float left = 0.0f, right = 0.0f;
     if (car.rpm > 0.0f && car.maxRpm > 0.0f) {
-      float t = RumbleClamp01((car.rpm / car.maxRpm - RUMBLE_ENGINE_LOW_REVS) / (RUMBLE_ENGINE_HIGH_REVS - RUMBLE_ENGINE_LOW_REVS));
-      left    = RUMBLE_ENGINE_IDLE[0] + (RUMBLE_ENGINE_TOP[0] - RUMBLE_ENGINE_IDLE[0]) * t;
-      right   = RUMBLE_ENGINE_IDLE[1] + (RUMBLE_ENGINE_TOP[1] - RUMBLE_ENGINE_IDLE[1]) * t;
+      float share = car.rpm / car.maxRpm;
+      if (car.state == kRumbleCountdown) {
+        float t = RumbleClamp01((share - RUMBLE_ENGINE_LOW_REVS) / (RUMBLE_ENGINE_HIGH_REVS - RUMBLE_ENGINE_LOW_REVS));
+        left    = RUMBLE_ENGINE_IDLE[0] + (RUMBLE_ENGINE_TOP[0] - RUMBLE_ENGINE_IDLE[0]) * t;
+        right   = RUMBLE_ENGINE_IDLE[1] + (RUMBLE_ENGINE_TOP[1] - RUMBLE_ENGINE_IDLE[1]) * t;
+      } else if (!car.dragRace && share >= RUMBLE_REDLINE_REVS) {
+        float t = RumbleClamp01((share - RUMBLE_REDLINE_REVS) / (1.0f - RUMBLE_REDLINE_REVS));
+        right   = RUMBLE_REDLINE_LOW + (RUMBLE_REDLINE_TOP - RUMBLE_REDLINE_LOW) * t;
+      }
     }
     m.Mixer.AddTexture(kRumbleCar, m.EngineTexture, left, right);
   }
